@@ -9,7 +9,7 @@
 
 AIRAG (AI Retrieval-Augmented Generation) is a personal knowledge base and document question-answering system. It enables users to upload documents (PDF, Markdown, TXT, DOCX), process them into searchable chunks, and ask natural-language questions that are answered using only the information contained in the uploaded documents.
 
-**Current Status:** Phase 1 – Understanding RAG Concepts ✅ **Complete** | Phase 2 – Document Ingestion ✅ **Complete** (all steps 2.1–2.6 implemented and tested; Stage B / Phase 6 retrieval in progress — 6.1 done, next 6.2). See **Complete Development Roadmap** below for the path to production readiness.
+**Current Status:** Phase 1 – Understanding RAG Concepts ✅ **Complete** | Phase 2 – Document Ingestion ✅ **Complete** (all steps 2.1–2.6 implemented and tested; Stage B / Phase 6 retrieval in progress — 6.1–6.2 done, next 6.3). See **Complete Development Roadmap** below for the path to production readiness.
 
 ---
 
@@ -202,7 +202,7 @@ Question → Embed → Vector Search → Retrieve Top-K → Build Prompt → Gen
 - [x] `ExtractedDocument` / `LoadResult` models with SHA-256 content hash and timestamps
 - [x] Recursive directory ingestion service with content deduplication
 - [x] CLI: `python -m src.airag.ingestion.cli {directory,files,extensions,ingest}`
-- [x] Unit tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ and retrieval base (481 passing)
+- [x] Unit tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval base and Chroma retriever (505 passing)
 - [x] Chunking contract (step 2.3.1: `Chunker` / `ChunkConfig` / `Chunk`)
 - [x] Fixed-size chunking (step 2.3.2: char/token aware, page-preserving)
 - [x] Sentence-aware chunking (step 2.3.3: boundaries, abbreviations, overlap)
@@ -367,6 +367,7 @@ output paths and targets when choosing the next development task.
 | `metrics.py` | — (not in plan table) | 100% |
 | `dlq.py` | — (not in plan table) | 100% |
 | `retrieval/base.py` | — (6.1; not in Phase 2 plan table) | 100% |
+| `retrieval/chroma.py` | — (6.2; not in Phase 2 plan table) | 100% |
 | `vector_store.py` | 95% | 100% |
 | `pipeline.py` | — (2.4.3/2.5.1/2.5.4; not in plan table) | 100% |
 | `config.py` | — (2.5.2; not in plan table) | 100% |
@@ -515,13 +516,20 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 3. `Retriever` is a `runtime_checkable` Protocol with `retrieve(query, top_k, *, score_threshold, where)`; no results returns an empty list, never an exception.
 4. Shared `validate_top_k()` / `validate_score_threshold()` helpers give later implementations consistent input validation. No new dependency.
 
-#### Next step: 6.2 — `ChromaRetriever`
+#### Step 6.2 decisions (resolved)
+
+1. `ChromaRetriever` accepts an injected embedder plus an optional collection/client; without them it lazily creates a persistent or ephemeral Chroma client. `from_config()` reads `collection_name` / `persist_directory` from `IngestionConfig`.
+2. Chroma's column-wise `query()` response is mapped into `RetrievalResult` via `from_chunk()`; `where` filters are passed straight to Chroma.
+3. Scores are `1 - distance` (cosine similarity when the collection uses cosine distance). With L2 distance the score can be negative, so `score_threshold` means minimum similarity, not a normalized 0–1 value.
+4. Embedding failures raise `EmbeddingError`; collection failures raise `VectorStoreError`; invalid arguments raise `ValidationError`. Config schema changes remain in 6.5.
+
+#### Next step: 6.3 — query preprocessing
 
 Open decisions for the next step:
-1. Query embedding: reuse `EmbeddingService.embed()` for one query vector, or call the encoder directly.
-2. ChromaDB query result shape: `query()` returns distances/metadatas/documents column-wise; map them to `RetrievalResult` with `from_chunk()`-style metadata extraction.
-3. Score semantics: ChromaDB returns distance (lower is better); decide whether to expose similarity (`1 - distance`) so `score_threshold` means minimum similarity.
-4. Collection/persist path: read from `IngestionConfig` now, or defer to the shared-settings decision in 6.5.
+1. Where preprocessing runs: inside `ChromaRetriever.retrieve()` or as a separate `QueryPreprocessor` injected into retrievers.
+2. What normalization to apply first: whitespace collapse/case handling, and whether to preserve query text for citations.
+3. Token-length guard: use `tiktoken` (already a dependency) with the embedding model's token limit, or a conservative character cap.
+4. Optional expansion: synonym/query rewriting should be opt-in and testable without model downloads.
 
 ## Complete Development Roadmap (Verified Status → Production Ready)
 
@@ -531,9 +539,9 @@ Open decisions for the next step:
 
 ### Verified current state (2026-11-27)
 
-- Last committed snapshot: `dee2f2d feat(ingestion): add JSONL dead letter queue (step 2.6.4)`; Phase 6 step 6.1 is implemented locally but not yet committed/pushed.
-- Tests: **481 passing**, ingestion 99% and retrieval **100%** coverage; ruff and mypy clean on touched files.
-- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**` and now `src/airag/retrieval/base.py`. There is still no concrete retriever, API, generation or frontend module.
+- Last committed snapshot: `da3ec76 feat(retrieval): add Retriever protocol and RetrievalResult (step 6.1)`; Phase 6 step 6.2 is implemented locally but not yet committed/pushed.
+- Tests: **505 passing**, ingestion 99% and retrieval **100%** coverage; ruff and mypy clean on touched files.
+- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**` and `src/airag/retrieval/**`. There is still no query preprocessing, evaluation harness, API, generation or frontend module.
 - `demo/session_1_*.py` are learning scripts with model-free self-tests; they are not production services.
 - `docs/ARCHITECTURE.md`, `DECISIONS.md`, `LEARNING_ROADMAP.md`, `RAG_CONCEPTS.md` contain substantial drafts (1,210 lines total), not placeholders. `docs/DEVELOPMENT_LOG.md` and `docs/API.md` do not exist.
 
@@ -541,8 +549,8 @@ Open decisions for the next step:
 
 | Category | Items | Evidence / notes |
 |----------|-------|------------------|
-| ✅ Completed | Phases 0–2 (Phase 2 steps 2.1.1–2.6.4) and Phase 6 step 6.1 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result; all unit-tested |
-| 🔄 Partial | Stage B retrieval (6.2–6.5) | `retrieval/base.py` exists; Chroma retriever, query preprocessing, evaluation harness and config wiring are not started |
+| ✅ Completed | Phases 0–2 (Phase 2 steps 2.1.1–2.6.4) and Phase 6 steps 6.1–6.2 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result and Chroma retriever; all unit-tested |
+| 🔄 Partial | Stage B retrieval (6.3–6.5) | `retrieval/base.py` and `retrieval/chroma.py` exist; query preprocessing, evaluation harness and config wiring are not started |
 | 📋 Planned | Generation service, FastAPI, frontend, advanced RAG, production readiness | Existing README Phases 7–11; no source modules yet |
 | 🚫 Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `Dockerfile`, `docker-compose.yml`, `scripts/`, integration/E2E tests | Verified by file listing |
 | ⚠️ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See “Known issues and technical debt” below |
@@ -552,7 +560,7 @@ Open decisions for the next step:
 | Stage | Phase | Objective | Depends on | Status |
 |-------|-------|-----------|------------|--------|
 | A | 2.6 | Error handling, observability, failure recovery | Phase 2 ingestion (done) | ✅ Completed |
-| B | 6 | Retrieval service over stored chunks | A (errors/metrics), vector store | 🔄 In Progress (6.1 done) |
+| B | 6 | Retrieval service over stored chunks | A (errors/metrics), vector store | 🔄 In Progress (6.1–6.2 done) |
 | C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | 📋 |
 | D | 8 | FastAPI REST API exposing ingestion + Q&A | A–C | 📋 |
 | E | 9 | React frontend | D | 📋 |
@@ -595,7 +603,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 
 **Implementation tasks**
 - [x] 6.1 `Retriever` protocol and `RetrievalResult` (chunk text, score, source/page/section metadata) — `src/airag/retrieval/base.py`, 100% coverage.
-- [ ] 6.2 `ChromaRetriever`: query embedding via `EmbeddingService`, top-k, `score_threshold`, metadata filters (`source`, `format`, `page`), collection/persist path from config.
+- [x] 6.2 `ChromaRetriever`: query embedding via `EmbeddingService`, top-k, `score_threshold`, metadata filters (`source`, `format`, `page`), collection/persist path from config — `src/airag/retrieval/chroma.py`, 100% coverage.
 - [ ] 6.3 Query preprocessing: whitespace normalization, optional expansion; length guard against embedding model token limit.
 - [ ] 6.4 Retrieval evaluation harness: recall@k / precision@k / MRR on a small labelled query set committed as text fixtures.
 - [ ] 6.5 Config wiring: retrieval section in `IngestionConfig` or a shared app settings module (resolve the duplicate-settings issue first).
@@ -730,11 +738,12 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 3. **Done → 2.6.3 metrics:** added `metrics.py`, instrumented both pipelines and CLI output; 13 new tests.
 4. **Done → 2.6.4 DLQ:** added `dlq.py`, pipeline failure recording, `retry_dlq()` and CLI flags; 18 new tests.
 5. **Done → Stage B / 6.1:** added `src/airag/retrieval/base.py` with `RetrievalResult`, `Retriever` protocol and validation helpers; 35 new tests.
-6. **Now → 6.2 `ChromaRetriever`**, then 6.3 preprocessing, 6.4 evaluation, 6.5 config wiring.
-7. Stage C generation → Stage D API → Stage E frontend.
-8. Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
+6. **Done → 6.2 `ChromaRetriever`:** added `retrieval/chroma.py` with injected/lazy Chroma, threshold/filters and result mapping; 24 new tests.
+7. **Now → 6.3 query preprocessing**, then 6.4 evaluation, 6.5 config wiring.
+8. Stage C generation → Stage D API → Stage E frontend.
+9. Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
-**First actionable tasks for 6.2:** (a) inject a Chroma collection and `EmbeddingService`; (b) query with top-k/`where` filters and map results to `RetrievalResult`; (c) decide distance→similarity conversion and `score_threshold` semantics; (d) add fake-collection and real-ephemeral-Chroma tests.
+**First actionable tasks for 6.3:** (a) choose preprocessor placement; (b) normalize whitespace and guard token length with `tiktoken`; (c) make expansion opt-in and model-free in tests; (d) add preprocessing tests and wire them into `ChromaRetriever`.
 
 ### Known issues, risks and technical debt
 
@@ -1021,7 +1030,7 @@ Built as a structured learning journey. Special thanks to the open-source commun
 
 Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)**
 above for step IDs, output files and coverage targets, and **Complete Development
-Roadmap** above for the full path to production readiness; next step is 6.2 — `ChromaRetriever`.
+Roadmap** above for the full path to production readiness; next step is 6.3 — query preprocessing.
 
 | Deliverable | Status |
 |-------------|--------|
@@ -1052,7 +1061,8 @@ Roadmap** above for the full path to production readiness; next step is 6.2 — 
 | 2.6.3: in-process metrics registry | ✅ |
 | 2.6.4: JSONL dead letter queue | ✅ |
 | 6.1: retrieval protocol and result contract | ✅ |
-| Unit tests (481 passing, 99% ingestion / 100% retrieval coverage) | ✅ |
+| 6.2: Chroma retriever | ✅ |
+| Unit tests (505 passing, 99% ingestion / 100% retrieval coverage) | ✅ |
 
 > Note: the written plan contains no step "2.5.5". The service and CLI were
 > implemented against the closest real plan items (2.5.1 / 2.5.2) and are
@@ -1060,4 +1070,4 @@ Roadmap** above for the full path to production readiness; next step is 6.2 — 
 
 ---
 
-**Last Updated:** 2026-11-27 | **Phase:** 1 ✅ Complete | **Phase 2:** ✅ Complete (2.1–2.6 done) | **Stage B:** 🔄 6.1 done, next 6.2 `ChromaRetriever`. Full remaining roadmap: **Complete Development Roadmap** above.
+**Last Updated:** 2026-11-27 | **Phase:** 1 ✅ Complete | **Phase 2:** ✅ Complete (2.1–2.6 done) | **Stage B:** 🔄 6.1–6.2 done, next 6.3 query preprocessing. Full remaining roadmap: **Complete Development Roadmap** above.

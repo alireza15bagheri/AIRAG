@@ -8,8 +8,10 @@ from src.airag.retrieval.base import (
     validate_score_threshold,
     validate_top_k,
 )
+from src.airag.retrieval.chroma import ChromaRetriever
 
 __all__ = [
+    "ChromaRetriever",
     "RetrievalResult",
     "Retriever",
     "validate_score_threshold",
