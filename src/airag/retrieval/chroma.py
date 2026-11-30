@@ -22,6 +22,7 @@ from src.airag.retrieval.base import (
     validate_score_threshold,
     validate_top_k,
 )
+from src.airag.retrieval.preprocessing import QueryPreprocessor
 
 
 class ChromaRetriever:
@@ -35,6 +36,7 @@ class ChromaRetriever:
         client: Any | None = None,
         collection_name: str = "airag_chunks",
         persist_directory: str | Path | None = None,
+        preprocessor: QueryPreprocessor | None = None,
     ) -> None:
         """Initialize with an embedder and an optional collection/client.
 
@@ -45,10 +47,13 @@ class ChromaRetriever:
             collection_name: Collection name when a client is used or created.
             persist_directory: Directory for a persistent client; ``None`` uses
                 an ephemeral in-memory client.
+            preprocessor: Optional query preprocessor; a default whitespace
+                normalizer is used when omitted.
         """
         self.embedder = embedder
         self.collection_name = collection_name
         self.persist_directory = persist_directory
+        self.preprocessor = preprocessor or QueryPreprocessor()
         self._client = client
         self._collection = collection
 
@@ -59,6 +64,7 @@ class ChromaRetriever:
         config: Any,
         *,
         client: Any | None = None,
+        preprocessor: QueryPreprocessor | None = None,
     ) -> ChromaRetriever:
         """Build a retriever using an ingestion config's collection settings."""
         return cls(
@@ -66,6 +72,7 @@ class ChromaRetriever:
             client=client,
             collection_name=config.collection_name,
             persist_directory=config.persist_directory,
+            preprocessor=preprocessor,
         )
 
     def _get_collection(self) -> Any:
@@ -116,14 +123,17 @@ class ChromaRetriever:
 
         Returns:
             A list of results; an empty list when nothing matches.
+
+        The query is normalized by the configured preprocessor before embedding.
         """
         if not isinstance(query, str) or not query.strip():
             raise ValidationError("query must be a non-empty string")
         validate_top_k(top_k)
         threshold = validate_score_threshold(score_threshold)
+        processed_query = self.preprocessor.preprocess(query)
 
         try:
-            vectors = self.embedder.embed([query])
+            vectors = self.embedder.embed([processed_query])
         except Exception as e:
             raise EmbeddingError(f"Query embedding failed: {e}") from e
         if not vectors or not vectors[0]:

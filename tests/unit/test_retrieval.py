@@ -170,6 +170,7 @@ class TestPackageExports:
         assert retrieval_package.validate_score_threshold is validate_score_threshold
         assert set(retrieval_package.__all__) == {
             "ChromaRetriever",
+            "QueryPreprocessor",
             "RetrievalResult",
             "Retriever",
             "validate_score_threshold",
