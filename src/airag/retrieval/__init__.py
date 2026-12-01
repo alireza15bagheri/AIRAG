@@ -11,9 +11,42 @@ from src.airag.retrieval.base import (
 from src.airag.retrieval.chroma import ChromaRetriever
 from src.airag.retrieval.preprocessing import QueryPreprocessor
 
+_EVALUATION_NAMES = frozenset(
+    {
+        "DEFAULT_K",
+        "EvaluationReport",
+        "EvalCase",
+        "EvalCaseResult",
+        "FixtureRetriever",
+        "evaluate",
+        "format_report",
+        "load_cases",
+    }
+)
+
+
+def __getattr__(name: str):
+    """Lazily expose evaluation helpers so ``python -m ...evaluation`` is clean."""
+    if name in _EVALUATION_NAMES:
+        from src.airag.retrieval import evaluation
+
+        value = getattr(evaluation, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     "ChromaRetriever",
     "QueryPreprocessor",
+    "DEFAULT_K",
+    "EvaluationReport",
+    "EvalCase",
+    "EvalCaseResult",
+    "FixtureRetriever",
+    "evaluate",
+    "format_report",
+    "load_cases",
     "RetrievalResult",
     "Retriever",
     "validate_score_threshold",

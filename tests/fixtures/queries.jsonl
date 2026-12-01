@@ -1,0 +1,3 @@
+{"query": "how do I set up RAG?", "relevant_ids": ["setup:0", "setup:1"], "candidates": ["setup:0", "intro:0", "setup:1"]}
+{"query": "what is chunking?", "relevant_ids": ["chunk:0"], "candidates": ["other:0", "chunk:0"]}
+{"query": "which embedding model is used?", "relevant_ids": ["embed:0"], "candidates": ["embed:0", "other:1"]}

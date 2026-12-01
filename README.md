@@ -9,7 +9,7 @@
 
 AIRAG (AI Retrieval-Augmented Generation) is a personal knowledge base and document question-answering system. It enables users to upload documents (PDF, Markdown, TXT, DOCX), process them into searchable chunks, and ask natural-language questions that are answered using only the information contained in the uploaded documents.
 
-**Current Status:** Phase 1 – Understanding RAG Concepts ✅ **Complete** | Phase 2 – Document Ingestion ✅ **Complete** (all steps 2.1–2.6 implemented and tested; Stage B / Phase 6 retrieval in progress — 6.1–6.3 done, next 6.4). See **Complete Development Roadmap** below for the path to production readiness.
+**Current Status:** Phase 1 – Understanding RAG Concepts ✅ **Complete** | Phase 2 – Document Ingestion ✅ **Complete** (all steps 2.1–2.6 implemented and tested; Stage B / Phase 6 retrieval in progress — 6.1–6.4 done, next 6.5). See **Complete Development Roadmap** below for the path to production readiness.
 
 ---
 
@@ -202,7 +202,7 @@ Question → Embed → Vector Search → Retrieve Top-K → Build Prompt → Gen
 - [x] `ExtractedDocument` / `LoadResult` models with SHA-256 content hash and timestamps
 - [x] Recursive directory ingestion service with content deduplication
 - [x] CLI: `python -m src.airag.ingestion.cli {directory,files,extensions,ingest}`
-- [x] Unit tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ and retrieval (base, Chroma, preprocessing) (530 passing)
+- [x] Unit tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ and retrieval (base, Chroma, preprocessing, evaluation) (565 passing)
 - [x] Chunking contract (step 2.3.1: `Chunker` / `ChunkConfig` / `Chunk`)
 - [x] Fixed-size chunking (step 2.3.2: char/token aware, page-preserving)
 - [x] Sentence-aware chunking (step 2.3.3: boundaries, abbreviations, overlap)
@@ -369,6 +369,7 @@ output paths and targets when choosing the next development task.
 | `retrieval/base.py` | — (6.1; not in Phase 2 plan table) | 100% |
 | `retrieval/chroma.py` | — (6.2; not in Phase 2 plan table) | 100% |
 | `retrieval/preprocessing.py` | — (6.3; not in Phase 2 plan table) | 100% |
+| `retrieval/evaluation.py` | — (6.4; not in Phase 2 plan table) | 100% |
 | `vector_store.py` | 95% | 100% |
 | `pipeline.py` | — (2.4.3/2.5.1/2.5.4; not in plan table) | 100% |
 | `config.py` | — (2.5.2; not in plan table) | 100% |
@@ -531,13 +532,20 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 3. Token limiting is opt-in via `max_tokens`; when set, it uses an injected tokenizer or lazily loads `tiktoken`'s `cl100k_base`. Short/default queries never load tiktoken.
 4. `ChromaRetriever` embeds the preprocessed query; raw query text is not stored in `RetrievalResult` (provenance comes from document metadata). Config wiring for limits remains in 6.5.
 
-#### Next step: 6.4 — retrieval evaluation harness
+#### Step 6.4 decisions (resolved)
+
+1. Fixtures are JSONL (`tests/fixtures/queries.jsonl`) with `query`, `relevant_ids` and optional recorded `candidates`; `EvalCase`/`load_cases()` validate every record.
+2. Metrics are recall@k, precision@k and MRR; duplicates in a ranking are counted once so they cannot inflate recall/precision. nDCG is deferred.
+3. A deterministic `FixtureRetriever` replays recorded rankings, so the CLI and unit tests need no model download or populated ChromaDB. `evaluate()` accepts any `Retriever`, including the real `ChromaRetriever`.
+4. The CLI prints a human or JSON report; `--baseline` compares MRR and exits 1 on a configurable regression. Tests assert exact metrics; no suite-wide quality gate.
+
+#### Next step: 6.5 — config wiring
 
 Open decisions for the next step:
-1. Fixture format: small `tests/fixtures/queries.jsonl` with query + relevant chunk IDs, versus a Python fixture module.
-2. Metrics to report first: recall@k, precision@k, MRR; decide whether to include nDCG.
-3. How to run retrieval for each query: inject a fake retriever from a labelled in-memory collection, or require a populated Chroma collection.
-4. Regression policy: fail the suite on a quality drop, or print a report and keep a baseline file for comparison.
+1. Where retrieval settings live: extend `IngestionConfig` vs a new shared app settings module (resolve the duplicate-settings issue first).
+2. Which fields to add: `retrieval_top_k`, `score_threshold`, `max_query_tokens`, `expansion_map`, and possibly a collection override.
+3. How to expose the configured retriever: a `create_retriever(config)` factory in `src/airag/retrieval/` or construction at the future API layer.
+4. Whether the evaluation CLI should read the same settings for its default `k` and tokenizer limit.
 
 ## Complete Development Roadmap (Verified Status → Production Ready)
 
@@ -547,9 +555,9 @@ Open decisions for the next step:
 
 ### Verified current state (2026-11-27)
 
-- Last committed snapshot: `9b61e9c` (contains step 6.2 changes; its message was reused from 6.1); Phase 6 step 6.3 is implemented locally but not yet committed/pushed.
-- Tests: **530 passing**, ingestion 99% and retrieval **100%** coverage; ruff and mypy clean on touched files.
-- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**` and `src/airag/retrieval/**`. There is still no evaluation harness, config wiring for retrieval, API, generation or frontend module.
+- Last committed snapshot: `320d924 feat(retrieval): add query preprocessing (step 6.3)`; Phase 6 step 6.4 is implemented locally but not yet committed/pushed.
+- Tests: **565 passing**, ingestion 99% and retrieval **100%** coverage; ruff and mypy clean on touched files.
+- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**` and `src/airag/retrieval/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. There is still no retrieval config wiring, API, generation or frontend module.
 - `demo/session_1_*.py` are learning scripts with model-free self-tests; they are not production services.
 - `docs/ARCHITECTURE.md`, `DECISIONS.md`, `LEARNING_ROADMAP.md`, `RAG_CONCEPTS.md` contain substantial drafts (1,210 lines total), not placeholders. `docs/DEVELOPMENT_LOG.md` and `docs/API.md` do not exist.
 
@@ -557,8 +565,8 @@ Open decisions for the next step:
 
 | Category | Items | Evidence / notes |
 |----------|-------|------------------|
-| ✅ Completed | Phases 0–2 (Phase 2 steps 2.1.1–2.6.4) and Phase 6 steps 6.1–6.3 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever and query preprocessing; all unit-tested |
-| 🔄 Partial | Stage B retrieval (6.4–6.5) | `retrieval/base.py`, `chroma.py` and `preprocessing.py` exist; evaluation harness and config wiring are not started |
+| ✅ Completed | Phases 0–2 (Phase 2 steps 2.1.1–2.6.4) and Phase 6 steps 6.1–6.4 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing and evaluation harness; all unit-tested |
+| 🔄 Partial | Stage B retrieval (6.5) | `retrieval/base.py`, `chroma.py`, `preprocessing.py` and `evaluation.py` exist; config wiring for retrieval is not started |
 | 📋 Planned | Generation service, FastAPI, frontend, advanced RAG, production readiness | Existing README Phases 7–11; no source modules yet |
 | 🚫 Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `Dockerfile`, `docker-compose.yml`, `scripts/`, integration/E2E tests | Verified by file listing |
 | ⚠️ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See “Known issues and technical debt” below |
@@ -568,7 +576,7 @@ Open decisions for the next step:
 | Stage | Phase | Objective | Depends on | Status |
 |-------|-------|-----------|------------|--------|
 | A | 2.6 | Error handling, observability, failure recovery | Phase 2 ingestion (done) | ✅ Completed |
-| B | 6 | Retrieval service over stored chunks | A (errors/metrics), vector store | 🔄 In Progress (6.1–6.3 done) |
+| B | 6 | Retrieval service over stored chunks | A (errors/metrics), vector store | 🔄 In Progress (6.1–6.4 done) |
 | C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | 📋 |
 | D | 8 | FastAPI REST API exposing ingestion + Q&A | A–C | 📋 |
 | E | 9 | React frontend | D | 📋 |
@@ -613,7 +621,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 - [x] 6.1 `Retriever` protocol and `RetrievalResult` (chunk text, score, source/page/section metadata) — `src/airag/retrieval/base.py`, 100% coverage.
 - [x] 6.2 `ChromaRetriever`: query embedding via `EmbeddingService`, top-k, `score_threshold`, metadata filters (`source`, `format`, `page`), collection/persist path from config — `src/airag/retrieval/chroma.py`, 100% coverage.
 - [x] 6.3 Query preprocessing: whitespace normalization, optional expansion; length guard against embedding model token limit — `src/airag/retrieval/preprocessing.py`, wired into `ChromaRetriever`, 100% coverage.
-- [ ] 6.4 Retrieval evaluation harness: recall@k / precision@k / MRR on a small labelled query set committed as text fixtures.
+- [x] 6.4 Retrieval evaluation harness: recall@k / precision@k / MRR on a small labelled query set committed as `tests/fixtures/queries.jsonl`, with a deterministic `FixtureRetriever`, JSON/human report CLI and optional baseline regression — `src/airag/retrieval/evaluation.py`, 100% coverage.
 - [ ] 6.5 Config wiring: retrieval section in `IngestionConfig` or a shared app settings module (resolve the duplicate-settings issue first).
 
 **Dependencies:** Stage A metrics/errors; vector store and embedding service (done). Blocks Stage C and API query endpoint.
@@ -748,11 +756,12 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 5. **Done → Stage B / 6.1:** added `src/airag/retrieval/base.py` with `RetrievalResult`, `Retriever` protocol and validation helpers; 35 new tests.
 6. **Done → 6.2 `ChromaRetriever`:** added `retrieval/chroma.py` with injected/lazy Chroma, threshold/filters and result mapping; 24 new tests.
 7. **Done → 6.3 query preprocessing:** added `retrieval/preprocessing.py` with whitespace/case/expansion/token-limit controls and wired it into `ChromaRetriever`; 25 new tests.
-8. **Now → 6.4 evaluation harness**, then 6.5 config wiring.
-9. Stage C generation → Stage D API → Stage E frontend.
-10. Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
+8. **Done → 6.4 evaluation harness:** added `retrieval/evaluation.py`, `tests/fixtures/queries.jsonl`, metrics/CLI/baseline checks; 35 new tests.
+9. **Now → 6.5 config wiring**, then Stage C generation.
+10. Stage C generation → Stage D API → Stage E frontend.
+11. Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
-**First actionable tasks for 6.4:** (a) define the `queries.jsonl` fixture shape; (b) add recall@k / precision@k / MRR helpers; (c) build a fake retriever from labelled chunks for deterministic tests; (d) add a CLI/command that prints the report and a baseline comparison.
+**First actionable tasks for 6.5:** (a) resolve the duplicate-settings issue; (b) add retrieval fields (`top_k`, `score_threshold`, `max_query_tokens`, expansion) to one settings source; (c) add a `create_retriever(config)` factory; (d) wire CLI/evaluation defaults to those settings with tests.
 
 ### Known issues, risks and technical debt
 
@@ -875,6 +884,21 @@ PYTHONPATH=src ./.venv/Scripts/python.exe -m src.airag.ingestion.cli \
   directory path/to/docs -o load_report.json
 PYTHONPATH=src ./.venv/Scripts/python.exe -m src.airag.ingestion.cli \
   files a.pdf b.md -v --fail-fast
+```
+
+### Retrieval Evaluation CLI
+
+The evaluation harness uses committed fixtures, so it needs no model download
+or populated ChromaDB instance:
+
+```bash
+# Human-readable report (k=3)
+PYTHONPATH=src ./.venv/Scripts/python.exe -m src.airag.retrieval.evaluation --k 3
+
+# JSON report and MRR regression check against a previous report
+PYTHONPATH=src ./.venv/Scripts/python.exe -m src.airag.retrieval.evaluation --json
+PYTHONPATH=src ./.venv/Scripts/python.exe -m src.airag.retrieval.evaluation \
+  --baseline baseline.json --tolerance 0.02
 ```
 
 `ingest` flags: `--config FILE` (YAML/JSON), `--chunker {fixed,sentence,semantic}`,
@@ -1039,7 +1063,7 @@ Built as a structured learning journey. Special thanks to the open-source commun
 
 Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)**
 above for step IDs, output files and coverage targets, and **Complete Development
-Roadmap** above for the full path to production readiness; next step is 6.4 — retrieval evaluation harness.
+Roadmap** above for the full path to production readiness; next step is 6.5 — config wiring.
 
 | Deliverable | Status |
 |-------------|--------|
@@ -1072,7 +1096,8 @@ Roadmap** above for the full path to production readiness; next step is 6.4 — 
 | 6.1: retrieval protocol and result contract | ✅ |
 | 6.2: Chroma retriever | ✅ |
 | 6.3: query preprocessing | ✅ |
-| Unit tests (530 passing, 99% ingestion / 100% retrieval coverage) | ✅ |
+| 6.4: retrieval evaluation harness | ✅ |
+| Unit tests (565 passing, 99% ingestion / 100% retrieval coverage) | ✅ |
 
 > Note: the written plan contains no step "2.5.5". The service and CLI were
 > implemented against the closest real plan items (2.5.1 / 2.5.2) and are
@@ -1080,4 +1105,4 @@ Roadmap** above for the full path to production readiness; next step is 6.4 — 
 
 ---
 
-**Last Updated:** 2026-11-27 | **Phase:** 1 ✅ Complete | **Phase 2:** ✅ Complete (2.1–2.6 done) | **Stage B:** 🔄 6.1–6.3 done, next 6.4 evaluation harness. Full remaining roadmap: **Complete Development Roadmap** above.
+**Last Updated:** 2026-11-27 | **Phase:** 1 ✅ Complete | **Phase 2:** ✅ Complete (2.1–2.6 done) | **Stage B:** 🔄 6.1–6.4 done, next 6.5 config wiring. Full remaining roadmap: **Complete Development Roadmap** above.
