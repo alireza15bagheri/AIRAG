@@ -43,6 +43,9 @@ class IngestionConfig:
         score_threshold: Optional minimum similarity score (higher is better).
         max_query_tokens: Optional query token cap before embedding.
         expansion_map: Optional term/phrase expansions applied to queries.
+        generation: Nested LLM settings (step 7.1). Kept as a plain mapping so
+            one YAML file can carry both pipeline and generation settings;
+            ``OllamaConfig.from_mapping`` validates it.
     """
 
     chunker: str = "fixed"
@@ -61,6 +64,7 @@ class IngestionConfig:
     score_threshold: float | None = None
     max_query_tokens: int | None = None
     expansion_map: dict[str, str] = field(default_factory=dict)
+    generation: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.validate()
@@ -117,6 +121,10 @@ class IngestionConfig:
             for key, value in self.expansion_map.items()
         ):
             raise ValidationError("expansion_map keys and values must be strings")
+        if not isinstance(self.generation, dict):
+            raise ValidationError("generation must be a mapping")
+        if any(not isinstance(key, str) for key in self.generation):
+            raise ValidationError("generation keys must be strings")
 
     @classmethod
     def from_settings(cls, settings: Any | None = None) -> IngestionConfig:
@@ -159,18 +167,12 @@ class IngestionConfig:
         return asdict(self)
 
 
-def load_config(
-    path: str | Path | None = None, *, base: IngestionConfig | None = None
-) -> IngestionConfig:
-    """Load configuration from YAML/JSON over optional ``base`` defaults.
+def read_config_file(path: str | Path) -> dict[str, Any]:
+    """Read a YAML/JSON config file into a mapping (step 7.1 reuse).
 
-    ``base`` lets callers layer a config file over environment-derived
-    defaults while keeping omitted keys from the base. ``None`` returns the
-    base (or a fresh default config).
+    Shared by the pipeline config and the generation config, so both accept the
+    same file formats, the same ruamel fallback and the same error messages.
     """
-    if path is None:
-        return base if base is not None else IngestionConfig()
-
     source = Path(path)
     if not source.is_file():
         raise ValidationError(f"Config file not found: {source}")
@@ -202,6 +204,22 @@ def load_config(
 
     if not isinstance(data, dict):
         raise ValidationError("Config root must be a mapping")
+    return data
+
+
+def load_config(
+    path: str | Path | None = None, *, base: IngestionConfig | None = None
+) -> IngestionConfig:
+    """Load configuration from YAML/JSON over optional ``base`` defaults.
+
+    ``base`` lets callers layer a config file over environment-derived
+    defaults while keeping omitted keys from the base. ``None`` returns the
+    base (or a fresh default config).
+    """
+    if path is None:
+        return base if base is not None else IngestionConfig()
+
+    data = read_config_file(path)
     merged = (base or IngestionConfig()).to_dict()
     merged.update(data)
     try:

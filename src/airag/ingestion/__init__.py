@@ -12,10 +12,15 @@ from src.airag.ingestion.embedding import EmbeddingService
 from src.airag.ingestion.exceptions import (
     ChunkError,
     EmbeddingError,
+    GenerationError,
     IngestionError,
+    LLMConnectionError,
+    LLMResponseError,
+    LLMTimeoutError,
     LoadError,
     PipelineError,
     UnsupportedFormatError,
+    UnsupportedModeError,
     ValidationError,
     VectorStoreError,
 )
@@ -74,6 +79,11 @@ __all__ = [
     "ValidationError",
     "VectorStoreError",
     "PipelineError",
+    "GenerationError",
+    "LLMConnectionError",
+    "LLMTimeoutError",
+    "LLMResponseError",
+    "UnsupportedModeError",
     # Logging
     "configure_logging",
     "get_correlation_id",

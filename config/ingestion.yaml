@@ -24,3 +24,17 @@ dlq_path: .airag_dlq.jsonl
 
 # Extra keyword arguments passed to loader constructors (e.g. password for PDF)
 loader_options: {}
+
+# LLM generation defaults used by OllamaConfig / create_ollama_client() (step 7.1)
+generation:
+  model: llama3.2:3b
+  base_url: http://localhost:11434
+  temperature: 0.1            # 0 = deterministic
+  top_p: 0.9
+  num_predict: null           # null = model default max tokens
+  timeout: 120                # seconds per request
+  max_retries: 2              # retries after the first failed request
+  retry_backoff: 0.5          # seconds, doubled after each retry
+  max_retry_backoff: 8.0      # cap for a single backoff sleep
+  mode: generate              # generate | chat
+  keep_alive: null            # e.g. 5m keeps the model loaded between calls

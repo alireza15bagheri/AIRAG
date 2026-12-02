@@ -73,6 +73,25 @@ class TestRetrievalFields:
         assert config.score_threshold is None
         assert config.max_query_tokens is None
         assert config.expansion_map == {}
+        assert config.generation == {}
+
+    def test_generation_section_round_trips(self) -> None:
+        config = IngestionConfig(generation={"model": "llama3.2:3b", "timeout": 30})
+
+        rebuilt = IngestionConfig(**config.to_dict())
+
+        assert rebuilt.generation == {"model": "llama3.2:3b", "timeout": 30}
+
+    @pytest.mark.parametrize(
+        ("values", "message"),
+        [
+            ({"generation": ["model"]}, "generation must be a mapping"),
+            ({"generation": {1: "x"}}, "generation keys must be strings"),
+        ],
+    )
+    def test_generation_validation(self, values: dict[str, Any], message: str) -> None:
+        with pytest.raises(ValidationError, match=message):
+            IngestionConfig(**values)
 
     def test_to_dict_round_trip(self) -> None:
         config = IngestionConfig(
@@ -191,6 +210,12 @@ class TestLayeredLoading:
         assert config.score_threshold is None
         assert config.max_query_tokens is None
         assert config.expansion_map == {}
+
+    def test_sample_config_carries_generation_section(self) -> None:
+        config = load_config(Path("config/ingestion.yaml"))
+
+        assert config.generation["model"] == "llama3.2:3b"
+        assert config.generation["timeout"] == 120
 
 
 class TestFactories:

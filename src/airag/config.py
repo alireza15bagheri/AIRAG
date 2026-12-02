@@ -1,8 +1,9 @@
 """Application configuration using Pydantic Settings.
 
 ``Settings`` provides environment-level (``.env``/process) defaults. Pipeline
-configuration is owned by :class:`src.airag.ingestion.config.IngestionConfig`;
-``IngestionConfig.from_settings()`` is the single bridge between the two.
+configuration is owned by :class:`src.airag.ingestion.config.IngestionConfig`
+and LLM configuration by :class:`src.airag.generation.config.OllamaConfig`;
+their ``from_settings()`` classmethods are the only bridges between the layers.
 """
 
 from __future__ import annotations
@@ -55,10 +56,18 @@ class Settings(BaseSettings):
     max_query_tokens: int | None = None
     query_expansion: dict[str, str] = {}
 
-    # LLM
+    # LLM (Ollama) - bridged by OllamaConfig.from_settings() (step 7.1)
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2:3b"
     ollama_temperature: float = 0.1
+    ollama_top_p: float = 0.9
+    ollama_num_predict: int | None = None
+    ollama_timeout: float = 120.0
+    ollama_max_retries: int = 2
+    ollama_retry_backoff: float = 0.5
+    ollama_max_retry_backoff: float = 8.0
+    ollama_mode: str = "generate"
+    ollama_keep_alive: float | str | None = None
 
     # Generation
     max_context_tokens: int = 4000

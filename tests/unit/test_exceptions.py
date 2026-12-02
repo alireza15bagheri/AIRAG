@@ -28,6 +28,11 @@ from src.airag.ingestion.vector_store import VectorStoreWriter
         "ValidationError",
         "VectorStoreError",
         "PipelineError",
+        "GenerationError",
+        "LLMConnectionError",
+        "LLMTimeoutError",
+        "LLMResponseError",
+        "UnsupportedModeError",
     ],
 )
 def test_all_domain_errors_share_base(name: str) -> None:
@@ -98,3 +103,72 @@ def test_package_reexports() -> None:
 
     assert ingestion.VectorStoreError is exc.VectorStoreError
     assert ingestion.PipelineError is exc.PipelineError
+
+
+class TestGenerationErrors:
+    def test_generation_errors_hang_off_the_root(self) -> None:
+        assert issubclass(exc.GenerationError, exc.IngestionError)
+        for name in ("LLMConnectionError", "LLMTimeoutError", "LLMResponseError"):
+            assert issubclass(getattr(exc, name), exc.GenerationError)
+
+    def test_generation_errors_are_not_load_errors(self) -> None:
+        assert not issubclass(exc.GenerationError, exc.LoadError)
+
+    def test_generation_error_attributes(self) -> None:
+        cause = RuntimeError("socket closed")
+        error = exc.GenerationError("Generation failed", model="llama3.2:3b", cause=cause)
+
+        assert str(error) == "Generation failed"
+        assert error.model == "llama3.2:3b"
+        assert error.cause is cause
+
+    def test_generation_error_defaults(self) -> None:
+        error = exc.GenerationError("Generation failed")
+
+        assert error.model is None
+        assert error.cause is None
+
+    def test_connection_error_endpoint(self) -> None:
+        error = exc.LLMConnectionError(
+            "unreachable", model="m", endpoint="http://localhost:11434"
+        )
+
+        assert error.endpoint == "http://localhost:11434"
+        assert error.model == "m"
+        assert error.endpoint is not None
+
+    def test_connection_error_inherits_generation_attributes(self) -> None:
+        cause = ConnectionError("refused")
+        error = exc.LLMConnectionError("unreachable", cause=cause)
+
+        assert error.cause is cause
+        assert error.endpoint is None
+
+    def test_timeout_error_is_a_generation_error(self) -> None:
+        error = exc.LLMTimeoutError("slow", model="m")
+
+        assert isinstance(error, exc.GenerationError)
+        assert error.model == "m"
+
+    def test_response_error_status_code(self) -> None:
+        error = exc.LLMResponseError("bad status", model="m", status_code=503)
+
+        assert error.status_code == 503
+        assert error.model == "m"
+
+    def test_response_error_status_is_optional(self) -> None:
+        assert exc.LLMResponseError("boom").status_code is None
+
+    def test_unsupported_mode_error_message(self) -> None:
+        with pytest.raises(exc.UnsupportedModeError, match="rerank"):
+            raise exc.UnsupportedModeError("Unsupported mode: rerank")
+
+    def test_generation_names_are_exported(self) -> None:
+        for name in (
+            "GenerationError",
+            "LLMConnectionError",
+            "LLMTimeoutError",
+            "LLMResponseError",
+            "UnsupportedModeError",
+        ):
+            assert name in exc.__all__

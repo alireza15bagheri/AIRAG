@@ -9,7 +9,7 @@
 
 AIRAG (AI Retrieval-Augmented Generation) is a personal knowledge base and document question-answering system. It enables users to upload documents (PDF, Markdown, TXT, DOCX), process them into searchable chunks, and ask natural-language questions that are answered using only the information contained in the uploaded documents.
 
-**Current Status:** Phase 1 – Understanding RAG Concepts ✅ **Complete** | Phase 2 – Document Ingestion ✅ **Complete** (all steps 2.1–2.6 implemented and tested; Stage B / Phase 6 retrieval ✅ **Complete** — 6.1–6.5 done, next Stage C / 7.1). See **Complete Development Roadmap** below for the path to production readiness.
+**Current Status:** Phase 1 – Understanding RAG Concepts ✅ **Complete** | Phase 2 – Document Ingestion ✅ **Complete** (all steps 2.1–2.6 implemented and tested; Stage B / Phase 6 retrieval ✅ **Complete** — 6.1–6.5 done; Stage C / Phase 7 🔄 **In progress** — 7.1 Ollama client done, next 7.2 prompts). See **Complete Development Roadmap** below for the path to production readiness.
 
 ---
 
@@ -202,7 +202,7 @@ Question → Embed → Vector Search → Retrieve Top-K → Build Prompt → Gen
 - [x] `ExtractedDocument` / `LoadResult` models with SHA-256 content hash and timestamps
 - [x] Recursive directory ingestion service with content deduplication
 - [x] CLI: `python -m src.airag.ingestion.cli {directory,files,extensions,ingest}`
-- [x] Unit tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ and retrieval (base, Chroma, preprocessing, evaluation, config wiring) (599 passing)
+- [x] Unit tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval (base, Chroma, preprocessing, evaluation, config wiring) and generation (Ollama client/config/factory) (759 passing)
 - [x] Chunking contract (step 2.3.1: `Chunker` / `ChunkConfig` / `Chunk`)
 - [x] Fixed-size chunking (step 2.3.2: char/token aware, page-preserving)
 - [x] Sentence-aware chunking (step 2.3.3: boundaries, abbreviations, overlap)
@@ -372,6 +372,9 @@ output paths and targets when choosing the next development task.
 | `retrieval/preprocessing.py` | — (6.3; not in Phase 2 plan table) | 100% |
 | `retrieval/evaluation.py` | — (6.4; not in Phase 2 plan table) | 100% |
 | `retrieval/factory.py` | — (6.5; not in Phase 2 plan table) | 100% |
+| `generation/client.py` | — (7.1; not in Phase 2 plan table) | 100% |
+| `generation/config.py` | — (7.1; not in Phase 2 plan table) | 100% |
+| `generation/factory.py` | — (7.1; not in Phase 2 plan table) | 100% |
 | `vector_store.py` | 95% | 100% |
 | `pipeline.py` | — (2.4.3/2.5.1/2.5.4; not in plan table) | 100% |
 | `config.py` | — (2.5.2; not in plan table) | 100% |
@@ -411,7 +414,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 - [x] Idempotent: re-ingest same dir → 0 new chunks (orchestration test + live ChromaDB smoke)
 - [x] Resume: interrupt between documents → restart completes (per-document checkpoint, two-run smoke)
 - [ ] Observability: JSON logs, Prometheus metrics exposed
-- [x] Coverage ≥85% unit (current: 99% ingestion, 100% retrieval, 599 tests)
+- [x] Coverage ≥85% unit (current: 99% ingestion, 100% retrieval/generation/config, 759 tests)
 - [ ] Documentation: `docs/INGESTION.md` with config examples
 
 #### Step 2.3.1 decisions (resolved)
@@ -549,7 +552,15 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 4. `ChromaRetriever` now stores config defaults (`default_top_k`, `default_score_threshold`); `retrieve()` uses them when arguments are omitted and still accepts per-call overrides. `from_config()` reads the same fields.
 5. The evaluation CLI accepts `--config`; its default `k` comes from that config (or application settings), and `--k` always wins. Query token limits intentionally stay on `create_retriever()` because the fixture retriever replays exact query keys and does not embed.
 
-#### Next step: Stage C — 7.1 Ollama client
+#### Step 7.1 decisions (resolved)
+
+1. `OllamaConfig` owns client validation (model, URL, sampling, timeout, retries, mode, `keep_alive`). `Settings` remains the outer environment layer and `OllamaConfig.from_settings()` is the only bridge, so precedence is env/`.env` defaults → YAML/JSON config → explicit arguments. A file may use a nested `generation:` section or flat `ollama_*` keys; unknown nested keys fail loudly.
+2. `OllamaClient` wraps `ollama.AsyncClient.chat` behind an injectable callable and sleep function, so tests and later API integration run with no Ollama process, network access or model download. The real HTTP client is created lazily on first use.
+3. Requests are retried with bounded exponential backoff (`retry_backoff` doubled, capped by `max_retry_backoff`). Only connection errors, timeouts and HTTP 5xx/408/429 are retried; 4xx and unusable payloads fail immediately. Streaming retries only until the first chunk, so partial answers are never replayed.
+4. The client exposes `generate`, `chat`, `chat_stream` and `complete` (mode dispatch), returning `GenerationResult` or incremental `StreamChunk` objects. Token counts, model, stop reason and latency are recorded for the future API layer.
+5. Failures map onto `GenerationError` and children (`LLMConnectionError`, `LLMTimeoutError`, `LLMResponseError`) under `IngestionError`; unsupported modes raise `UnsupportedModeError`. `read_config_file()` was extracted so ingestion and generation share the same YAML/JSON reader and error messages.
+
+#### Next step: Stage C — 7.2 Prompt templates
 
 ## Complete Development Roadmap (Verified Status → Production Ready)
 
@@ -557,11 +568,11 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 ✅ Completed · 🔄 Partially implemented / in progress · 📋 Planned · 🚫 Missing / not defined · ⚠️ Needs improvement
 
-### Verified current state (2026-12-02)
+### Verified current state (2026-12-03)
 
-- Last committed snapshot: `d274fa4 feat(retrieval): add evaluation harness (step 6.4)`; Phase 6 step 6.5 is implemented in this working tree and ready to commit.
-- Tests: **599 passing**, ingestion 99% and retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
-- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**` and `src/airag/retrieval/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()`; there is still no API, generation or frontend module.
+- Last committed snapshot: `0c035aa feat(retrieval): add config wiring (step 6.5)`; Phase 7 step 7.1 is implemented in this working tree and ready to commit.
+- Tests: **759 passing**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
+- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**` and `src/airag/generation/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()` and generation via `create_ollama_client()`; there is still no API or frontend module.
 - `demo/session_1_*.py` are learning scripts with model-free self-tests; they are not production services.
 - `docs/ARCHITECTURE.md`, `DECISIONS.md`, `LEARNING_ROADMAP.md`, `RAG_CONCEPTS.md` contain substantial drafts (1,210 lines total), not placeholders. `docs/DEVELOPMENT_LOG.md` and `docs/API.md` do not exist.
 
@@ -569,8 +580,8 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 | Category | Items | Evidence / notes |
 |----------|-------|------------------|
-| ✅ Completed | Phases 0–2 (Phase 2 steps 2.1.1–2.6.4) and Phase 6 steps 6.1–6.5 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing, evaluation harness and config-driven retriever factory; all unit-tested |
-| 🔄 Partial | Generation / API / frontend | Stage B is complete; Stage C generation, Stage D API and Stage E frontend are not started |
+| ✅ Completed | Phases 0–2 (Phase 2 steps 2.1.1–2.6.4), Phase 6 steps 6.1–6.5 and Phase 7 step 7.1 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing, evaluation harness, config-driven retriever factory, and a retrying typed Ollama client with config/env wiring; all unit-tested |
+| 🔄 Partial | Generation / API / frontend | Stage B is complete and Stage C has its LLM client; prompts, context assembly, grounding gate, orchestration, Stage D API and Stage E frontend are not started |
 | 📋 Planned | Generation service, FastAPI, frontend, advanced RAG, production readiness | Existing README Phases 7–11; no source modules yet |
 | 🚫 Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `Dockerfile`, `docker-compose.yml`, `scripts/`, integration/E2E tests | Verified by file listing |
 | ⚠️ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See “Known issues and technical debt” below |
@@ -581,7 +592,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 |-------|-------|-----------|------------|--------|
 | A | 2.6 | Error handling, observability, failure recovery | Phase 2 ingestion (done) | ✅ Completed |
 | B | 6 | Retrieval service over stored chunks | A (errors/metrics), vector store | ✅ Completed (6.1–6.5) |
-| C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | 📋 |
+| C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | 🔄 Partial (7.1 done) |
 | D | 8 | FastAPI REST API exposing ingestion + Q&A | A–C | 📋 |
 | E | 9 | React frontend | D | 📋 |
 | F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | B–D + evaluation harness | 📋 |
@@ -638,14 +649,14 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 
 ---
 
-### Stage C — Phase 7: LLM integration & generation 📋
+### Stage C — Phase 7: LLM integration & generation 🔄 **In progress**
 
 **Objective:** produce grounded answers with citations, or explicitly refuse when context is insufficient.
 
 **Scope:** `src/airag/generation/` — Ollama client, prompts, context assembly, grounding gate, streaming.
 
 **Implementation tasks**
-- [ ] 7.1 `OllamaClient`: async wrapper over `ollama`/`httpx`, model from config, timeouts, retries with backoff, typed errors.
+- [x] 7.1 `OllamaClient`: async wrapper over `ollama`/`httpx` with config model/options/timeouts, bounded retries with backoff, generate/chat/stream/complete, typed errors — `src/airag/generation/{config,client,factory}.py`, 100% coverage.
 - [ ] 7.2 Prompt templates: system prompt enforcing “use only context”, user/context template, citation format (`[source, page]`).
 - [ ] 7.3 Context assembler: top-k retrieval results → deduplicated, token-budgeted context block.
 - [ ] 7.4 Grounding gate: if best score < threshold or no chunks → return “I don't know” without calling the LLM.
@@ -762,15 +773,15 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 7. **Done → 6.3 query preprocessing:** added `retrieval/preprocessing.py` with whitespace/case/expansion/token-limit controls and wired it into `ChromaRetriever`; 25 new tests.
 8. **Done → 6.4 evaluation harness:** added `retrieval/evaluation.py`, `tests/fixtures/queries.jsonl`, metrics/CLI/baseline checks; 35 new tests.
 9. **Done → 6.5 config wiring:** added retrieval fields to `IngestionConfig`, `from_settings()` layering, `retrieval/factory.py`, configurable `ChromaRetriever` defaults and evaluation `--config`; 34 new tests (599 total).
-10. **Now → Stage C / 7.1 Ollama client**, then prompts, context assembly, grounding gate and streaming.
-11. Stage C generation → Stage D API → Stage E frontend.
+10. **Done → Stage C / 7.1 Ollama client:** added `generation/config.py`, `client.py` and `factory.py` with env/YAML layering, bounded retry/backoff, generate/chat/stream/mode dispatch, typed errors and lazy provider injection; 160 new tests (759 total).
+11. **Now → 7.2 prompt templates**, then context assembly, grounding gate, streaming service and Stage D API → Stage E frontend.
 12. Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
 ### Known issues, risks and technical debt
 
 - ⚠️ Whole-tree `ruff check src/airag/ingestion tests/unit` still reports pre-existing debt (duplicate test names in `test_pdf.py`, trailing-newline warnings, one `B904`); scoped gates pass.
 - ⚠️ `section` metadata is undefined for non-markdown formats — DoD item deliberately unchecked.
-- ✅ Settings layering is resolved for pipelines: env `Settings` → `IngestionConfig.from_settings()` → YAML/JSON config → CLI flags. Keep future API settings on the same bridge rather than reading env directly.
+- ✅ Settings layering is resolved for pipelines and generation: env `Settings` → `IngestionConfig.from_settings()` / `OllamaConfig.from_settings()` → YAML/JSON config → explicit arguments/CLI flags. Keep future API settings on the same bridge rather than reading env directly.
 - ⚠️ The default `SentenceTransformer` embedder loads model weights lazily and may download them on first real use; no offline strategy is defined yet.
 - ⚠️ Section 2.3.3 deviates from the plan by using a regex splitter instead of spaCy/NLTK (documented in decisions).
 - 🚫 Missing: `LICENSE`, `.github/` CI, `docs/DEVELOPMENT_LOG.md`, `docs/API.md`, `docs/INGESTION.md`, integration/E2E tests, Docker files.
@@ -804,6 +815,11 @@ airag/
 │   │   │   ├── preprocessing.py # Query normalization/expansion/limit (6.3)
 │   │   │   ├── evaluation.py   # recall/precision/MRR + CLI (6.4)
 │   │   │   └── factory.py      # create_retriever/create_preprocessor (6.5)
+│   │   ├── generation/         # Phase 7 LLM generation
+│   │   │   ├── __init__.py     # Public generation API re-exports
+│   │   │   ├── config.py       # OllamaConfig + env/file layering (7.1)
+│   │   │   ├── client.py       # Async retrying OllamaClient (7.1)
+│   │   │   └── factory.py      # create_ollama_client (7.1)
 │   │   └── ingestion/          # Phase 2 document ingestion
 │   │       ├── __init__.py     # Public ingestion API re-exports
 │   │       ├── cli.py          # CLI: extensions / directory / files / ingest
@@ -818,7 +834,7 @@ airag/
 │   │       ├── vector_store.py # Batched idempotent ChromaDB upserts (2.4.2)
 │   │       └── loaders/        # base.py, pdf.py, docx.py, markdown.py, text.py
 ├── tests/                      # Test suite (repository root, not src/tests)
-│   ├── unit/                   # 599 unit tests
+│   ├── unit/                   # 759 unit tests
 │   ├── integration/            # (planned)
 │   └── fixtures/               # queries.jsonl labelled retrieval cases
 ├── .env.example                # Environment template
@@ -998,6 +1014,14 @@ PYTHONPATH=src ./.venv/Scripts/python.exe -m pytest tests/unit -q \
   --cov=src.airag.retrieval --cov=src.airag.ingestion.config \
   --cov-report=term-missing
 
+# Generation coverage (step 7.1 targets: 100%)
+PYTHONPATH=src ./.venv/Scripts/python.exe -m pytest tests/unit -q \
+  --cov=src.airag.generation --cov=src.airag.ingestion.config \
+  --cov=src.airag.ingestion.exceptions --cov-report=term-missing
+
+# Model-free client smoke: tests inject a fake provider, so no Ollama process
+# or model download is needed. Set AIRAG_LIVE_OLLAMA=1 for the optional live test.
+
 # Lint and type gates for the ingestion service work
 ./.venv/Scripts/python.exe -m ruff check src/airag/ingestion/service.py \
   src/airag/ingestion/cli.py src/airag/ingestion/models.py \
@@ -1134,7 +1158,8 @@ next step is Stage C / 7.1 — Ollama client.
 | 6.3: query preprocessing | ✅ |
 | 6.4: retrieval evaluation harness | ✅ |
 | 6.5: retrieval config wiring + `create_retriever()` factory | ✅ |
-| Unit tests (599 passing, 99% ingestion / 100% retrieval coverage) | ✅ |
+| 7.1: async retrying Ollama client + config/env wiring + `create_ollama_client()` | ✅ |
+| Unit tests (759 passing, 99% ingestion / 100% retrieval, generation & config coverage) | ✅ |
 
 > Note: the written plan contains no step "2.5.5". The service and CLI were
 > implemented against the closest real plan items (2.5.1 / 2.5.2) and are
@@ -1142,4 +1167,4 @@ next step is Stage C / 7.1 — Ollama client.
 
 ---
 
-**Last Updated:** 2026-12-02 | **Phase:** 1 ✅ Complete | **Phase 2:** ✅ Complete (2.1–2.6 done) | **Stage B:** ✅ Complete (6.1–6.5), next Stage C / 7.1. Full remaining roadmap: **Complete Development Roadmap** above.
+**Last Updated:** 2026-12-03 | **Phase:** 1 ✅ Complete | **Phase 2:** ✅ Complete (2.1–2.6 done) | **Stage B:** ✅ Complete (6.1–6.5) | **Stage C:** 🔄 In progress (7.1 done), next 7.2 prompts. Full remaining roadmap: **Complete Development Roadmap** above.
