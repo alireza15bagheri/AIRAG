@@ -11,7 +11,11 @@ import json
 import sys
 from pathlib import Path
 
-from src.airag.ingestion.config import create_components, load_config
+from src.airag.ingestion.config import (
+    IngestionConfig,
+    create_components,
+    load_config,
+)
 from src.airag.ingestion.dlq import DeadLetterQueue
 from src.airag.ingestion.logging import configure_logging, set_correlation_id
 from src.airag.ingestion.metrics import (
@@ -325,7 +329,9 @@ def format_pipeline_result(result, metrics: MetricsRegistry | None = None) -> st
 def run_ingest(args: argparse.Namespace) -> int:
     """Run the full ingestion pipeline with optional YAML/JSON config."""
     try:
-        config = load_config(args.config)
+        config = load_config(
+            args.config, base=IngestionConfig.from_settings()
+        )
         if args.chunker is not None:
             config.chunker = args.chunker
         if args.chunk_size is not None:

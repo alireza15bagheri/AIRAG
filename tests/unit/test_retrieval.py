@@ -171,6 +171,8 @@ class TestPackageExports:
         assert set(retrieval_package.__all__) == {
             "ChromaRetriever",
             "QueryPreprocessor",
+            "create_preprocessor",
+            "create_retriever",
             "DEFAULT_K",
             "EvaluationReport",
             "EvalCase",

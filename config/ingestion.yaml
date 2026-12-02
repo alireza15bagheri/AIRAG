@@ -13,6 +13,12 @@ collection_name: airag_chunks
 persist_directory: null     # set a path for persistent ChromaDB storage
 recursive: true
 
+# Retrieval defaults used by create_retriever() and the evaluation CLI
+retrieval_top_k: 5
+score_threshold: null       # null keeps all results; higher = stricter
+max_query_tokens: null      # token cap before embedding (null = no cap)
+expansion_map: {}           # e.g. {faq: frequently asked questions}
+
 # Dead letter queue: append failed files to this JSONL file (null disables it)
 dlq_path: .airag_dlq.jsonl
 

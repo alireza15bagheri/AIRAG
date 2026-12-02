@@ -11,6 +11,7 @@ The plan also names ``config/ingestion.yaml``; a documented sample lives there.
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, cast
@@ -38,6 +39,10 @@ class IngestionConfig:
         recursive: Whether directory ingestion traverses subdirectories.
         dlq_path: Optional JSONL dead letter queue path; ``None`` disables it.
         loader_options: Extra keyword arguments for loader constructors.
+        retrieval_top_k: Default number of chunks returned by a retriever.
+        score_threshold: Optional minimum similarity score (higher is better).
+        max_query_tokens: Optional query token cap before embedding.
+        expansion_map: Optional term/phrase expansions applied to queries.
     """
 
     chunker: str = "fixed"
@@ -52,6 +57,10 @@ class IngestionConfig:
     recursive: bool = True
     dlq_path: str | None = None
     loader_options: dict[str, Any] = field(default_factory=dict)
+    retrieval_top_k: int = 5
+    score_threshold: float | None = None
+    max_query_tokens: int | None = None
+    expansion_map: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.validate()
@@ -82,16 +91,85 @@ class IngestionConfig:
             raise ValidationError("loader_options must be a mapping")
         if any(not isinstance(key, str) for key in self.loader_options):
             raise ValidationError("loader_options keys must be strings")
+        if (
+            isinstance(self.retrieval_top_k, bool)
+            or not isinstance(self.retrieval_top_k, int)
+            or self.retrieval_top_k <= 0
+        ):
+            raise ValidationError("retrieval_top_k must be a positive integer")
+        if self.score_threshold is not None:
+            if not isinstance(self.score_threshold, (int, float)) or isinstance(
+                self.score_threshold, bool
+            ):
+                raise ValidationError("score_threshold must be a number or null")
+            if not math.isfinite(self.score_threshold):
+                raise ValidationError("score_threshold must be finite")
+        if self.max_query_tokens is not None and (
+            isinstance(self.max_query_tokens, bool)
+            or not isinstance(self.max_query_tokens, int)
+            or self.max_query_tokens <= 0
+        ):
+            raise ValidationError("max_query_tokens must be a positive integer or null")
+        if not isinstance(self.expansion_map, dict):
+            raise ValidationError("expansion_map must be a mapping")
+        if any(
+            not isinstance(key, str) or not isinstance(value, str)
+            for key, value in self.expansion_map.items()
+        ):
+            raise ValidationError("expansion_map keys and values must be strings")
+
+    @classmethod
+    def from_settings(cls, settings: Any | None = None) -> IngestionConfig:
+        """Build pipeline config defaults from application settings.
+
+        Environment settings are the first layer; a YAML/JSON config file and
+        CLI flags override them (see :func:`load_config`). This is the only
+        bridge between ``Settings`` and ``IngestionConfig``, so env names and
+        pipeline field names do not silently diverge.
+        """
+        if settings is None:
+            from src.airag.config import settings as app_settings
+
+            settings = app_settings
+
+        strategy = str(getattr(settings, "chunk_strategy", "fixed")).lower()
+        chunker = {"sentence_aware": "sentence"}.get(strategy, strategy)
+        return cls(
+            chunker=chunker,
+            chunk_size=int(getattr(settings, "chunk_size", 500)),
+            overlap=int(getattr(settings, "chunk_overlap", 50)),
+            embedding_model=str(
+                getattr(settings, "embedding_model", "all-MiniLM-L6-v2")
+            ),
+            embedding_batch_size=int(
+                getattr(settings, "embedding_batch_size", 32)
+            ),
+            collection_name=str(
+                getattr(settings, "chroma_collection_name", "airag_chunks")
+            ),
+            persist_directory=getattr(settings, "chroma_persist_dir", None),
+            retrieval_top_k=int(getattr(settings, "top_k", 5)),
+            score_threshold=getattr(settings, "similarity_threshold", None),
+            max_query_tokens=getattr(settings, "max_query_tokens", None),
+            expansion_map=dict(getattr(settings, "query_expansion", {}) or {}),
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """Return a plain dict, e.g. for JSON output or round-trip tests."""
         return asdict(self)
 
 
-def load_config(path: str | Path | None = None) -> IngestionConfig:
-    """Load configuration from YAML/JSON, or return defaults for ``None``."""
+def load_config(
+    path: str | Path | None = None, *, base: IngestionConfig | None = None
+) -> IngestionConfig:
+    """Load configuration from YAML/JSON over optional ``base`` defaults.
+
+    ``base`` lets callers layer a config file over environment-derived
+    defaults while keeping omitted keys from the base. ``None`` returns the
+    base (or a fresh default config).
+    """
     if path is None:
-        return IngestionConfig()
+        return base if base is not None else IngestionConfig()
 
     source = Path(path)
     if not source.is_file():
@@ -124,8 +202,10 @@ def load_config(path: str | Path | None = None) -> IngestionConfig:
 
     if not isinstance(data, dict):
         raise ValidationError("Config root must be a mapping")
+    merged = (base or IngestionConfig()).to_dict()
+    merged.update(data)
     try:
-        return IngestionConfig(**data)
+        return IngestionConfig(**merged)
     except TypeError as e:
         raise ValidationError(f"Unknown config key: {e}") from e
 

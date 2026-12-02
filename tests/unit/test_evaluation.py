@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from src.airag.ingestion.exceptions import ValidationError
-from src.airag.retrieval import Retriever, evaluation
+from src.airag.retrieval import Retriever
 from src.airag.retrieval.evaluation import (
     EvalCase,
     EvalCaseResult,
@@ -216,7 +216,8 @@ class TestCli:
 
     def test_parser_defaults(self) -> None:
         args = create_parser().parse_args([])
-        assert args.k == evaluation.DEFAULT_K
+        assert args.k is None
+        assert args.config is None
         assert args.fixture == FIXTURE
 
 

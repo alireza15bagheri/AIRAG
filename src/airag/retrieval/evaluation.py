@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.airag.ingestion.config import IngestionConfig, load_config
 from src.airag.ingestion.exceptions import ValidationError
 from src.airag.retrieval.base import RetrievalResult, Retriever
 
@@ -242,7 +243,14 @@ def create_parser() -> argparse.ArgumentParser:
         "--fixture", type=Path, default=Path("tests/fixtures/queries.jsonl"),
         help="JSONL file with query, relevant_ids and optional candidates",
     )
-    parser.add_argument("--k", type=int, default=DEFAULT_K, help="Top-k to evaluate")
+    parser.add_argument(
+        "--config", type=Path,
+        help="YAML/JSON config providing the default retrieval_top_k",
+    )
+    parser.add_argument(
+        "--k", type=int, default=None,
+        help=f"Top-k to evaluate (default: config retrieval_top_k or {DEFAULT_K})",
+    )
     parser.add_argument("--json", action="store_true", help="Print JSON report")
     parser.add_argument(
         "--baseline", type=Path, help="Previous JSON report to compare MRR against"
@@ -258,8 +266,12 @@ def main(argv: list[str] | None = None) -> int:
     """Run the evaluation CLI; exit 1 on fixture errors or baseline regression."""
     args = create_parser().parse_args(argv)
     try:
+        config = load_config(
+            args.config, base=IngestionConfig.from_settings()
+        )
+        k = args.k if args.k is not None else config.retrieval_top_k
         cases = load_cases(args.fixture)
-        report = evaluate(FixtureRetriever.from_cases(cases), cases, k=args.k)
+        report = evaluate(FixtureRetriever.from_cases(cases), cases, k=k)
     except ValidationError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1

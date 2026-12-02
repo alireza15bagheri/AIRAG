@@ -37,6 +37,8 @@ class ChromaRetriever:
         collection_name: str = "airag_chunks",
         persist_directory: str | Path | None = None,
         preprocessor: QueryPreprocessor | None = None,
+        default_top_k: int = 5,
+        default_score_threshold: float | None = None,
     ) -> None:
         """Initialize with an embedder and an optional collection/client.
 
@@ -49,11 +51,18 @@ class ChromaRetriever:
                 an ephemeral in-memory client.
             preprocessor: Optional query preprocessor; a default whitespace
                 normalizer is used when omitted.
+            default_top_k: Top-k used when ``retrieve`` is not given one.
+            default_score_threshold: Threshold used when ``retrieve`` is not
+                given one; ``None`` keeps all results.
         """
         self.embedder = embedder
         self.collection_name = collection_name
         self.persist_directory = persist_directory
         self.preprocessor = preprocessor or QueryPreprocessor()
+        self.default_top_k = validate_top_k(default_top_k)
+        self.default_score_threshold = validate_score_threshold(
+            default_score_threshold
+        )
         self._client = client
         self._collection = collection
 
@@ -66,13 +75,15 @@ class ChromaRetriever:
         client: Any | None = None,
         preprocessor: QueryPreprocessor | None = None,
     ) -> ChromaRetriever:
-        """Build a retriever using an ingestion config's collection settings."""
+        """Build a retriever using an ingestion config's settings."""
         return cls(
             embedder,
             client=client,
             collection_name=config.collection_name,
             persist_directory=config.persist_directory,
             preprocessor=preprocessor,
+            default_top_k=getattr(config, "retrieval_top_k", 5),
+            default_score_threshold=getattr(config, "score_threshold", None),
         )
 
     def _get_collection(self) -> Any:
@@ -108,7 +119,7 @@ class ChromaRetriever:
     def retrieve(
         self,
         query: str,
-        top_k: int = 5,
+        top_k: int | None = None,
         *,
         score_threshold: float | None = None,
         where: dict[str, Any] | None = None,
@@ -117,8 +128,10 @@ class ChromaRetriever:
 
         Args:
             query: Natural-language query text.
-            top_k: Maximum number of candidates to request from Chroma.
-            score_threshold: Minimum cosine similarity to keep.
+            top_k: Maximum number of candidates; ``None`` uses
+                ``default_top_k`` from config.
+            score_threshold: Minimum cosine similarity to keep; ``None`` uses
+                ``default_score_threshold`` from config.
             where: ChromaDB metadata filter, e.g. ``{"source": "guide.md"}``.
 
         Returns:
@@ -128,8 +141,13 @@ class ChromaRetriever:
         """
         if not isinstance(query, str) or not query.strip():
             raise ValidationError("query must be a non-empty string")
-        validate_top_k(top_k)
-        threshold = validate_score_threshold(score_threshold)
+        resolved_top_k = self.default_top_k if top_k is None else top_k
+        validate_top_k(resolved_top_k)
+        threshold = validate_score_threshold(
+            self.default_score_threshold
+            if score_threshold is None
+            else score_threshold
+        )
         processed_query = self.preprocessor.preprocess(query)
 
         try:
@@ -143,7 +161,7 @@ class ChromaRetriever:
         try:
             response = collection.query(
                 query_embeddings=[list(vectors[0])],
-                n_results=top_k,
+                n_results=resolved_top_k,
                 where=where,
                 include=["documents", "metadatas", "distances"],
             )

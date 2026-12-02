@@ -9,6 +9,7 @@ from src.airag.retrieval.base import (
     validate_top_k,
 )
 from src.airag.retrieval.chroma import ChromaRetriever
+from src.airag.retrieval.factory import create_preprocessor, create_retriever
 from src.airag.retrieval.preprocessing import QueryPreprocessor
 
 _EVALUATION_NAMES = frozenset(
@@ -39,6 +40,8 @@ def __getattr__(name: str):
 __all__ = [
     "ChromaRetriever",
     "QueryPreprocessor",
+    "create_preprocessor",
+    "create_retriever",
     "DEFAULT_K",
     "EvaluationReport",
     "EvalCase",
