@@ -15,6 +15,14 @@ from src.airag.generation.config import (
     OllamaConfig,
     load_generation_config,
 )
+from src.airag.generation.context import (
+    DEFAULT_MAX_CONTEXT_TOKENS,
+    DEFAULT_SEPARATOR,
+    AssembledContext,
+    ContextAssembler,
+    ContextEntry,
+    assemble_context,
+)
 from src.airag.generation.factory import create_ollama_client
 from src.airag.generation.prompts import (
     CITATION_FORMAT,
@@ -30,17 +38,23 @@ from src.airag.generation.prompts import (
 __all__ = [
     "CITATION_FORMAT",
     "DEFAULT_BASE_URL",
+    "DEFAULT_MAX_CONTEXT_TOKENS",
     "DEFAULT_MODEL",
     "DEFAULT_REFUSAL_MESSAGE",
+    "DEFAULT_SEPARATOR",
     "DEFAULT_SYSTEM_PROMPT",
     "DEFAULT_TIMEOUT",
     "DEFAULT_USER_TEMPLATE",
+    "AssembledContext",
     "Citation",
+    "ContextAssembler",
+    "ContextEntry",
     "GenerationResult",
     "OllamaClient",
     "OllamaConfig",
     "PromptTemplates",
     "StreamChunk",
+    "assemble_context",
     "create_ollama_client",
     "default_chat_fn",
     "format_citation",

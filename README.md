@@ -9,7 +9,7 @@
 
 AIRAG (AI Retrieval-Augmented Generation) is a personal knowledge base and document question-answering system. It enables users to upload documents (PDF, Markdown, TXT, DOCX), process them into searchable chunks, and ask natural-language questions that are answered using only the information contained in the uploaded documents.
 
-**Current Status:** Phase 1 – Understanding RAG Concepts ✅ **Complete** | Phase 2 – Document Ingestion ✅ **Complete** (all steps 2.1–2.6 implemented and tested; Stage B / Phase 6 retrieval ✅ **Complete** — 6.1–6.5 done; Stage C / Phase 7 🔄 **In progress** — 7.1 Ollama client and 7.2 prompt templates done, next 7.3 context assembler). See **Complete Development Roadmap** below for the path to production readiness.
+**Current Status:** Phase 1 – Understanding RAG Concepts ✅ **Complete** | Phase 2 – Document Ingestion ✅ **Complete** (all steps 2.1–2.6 implemented and tested; Stage B / Phase 6 retrieval ✅ **Complete** — 6.1–6.5 done; Stage C / Phase 7 🔄 **In progress** — 7.1 Ollama client, 7.2 prompt templates and 7.3 context assembler done, next 7.4 grounding gate). See **Complete Development Roadmap** below for the path to production readiness.
 
 ---
 
@@ -202,7 +202,7 @@ Question → Embed → Vector Search → Retrieve Top-K → Build Prompt → Gen
 - [x] `ExtractedDocument` / `LoadResult` models with SHA-256 content hash and timestamps
 - [x] Recursive directory ingestion service with content deduplication
 - [x] CLI: `python -m src.airag.ingestion.cli {directory,files,extensions,ingest}`
-- [x] Unit tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval (base, Chroma, preprocessing, evaluation, config wiring) and generation (Ollama client/config/factory + prompt/citation templates) (835 passing)
+- [x] Unit tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval (base, Chroma, preprocessing, evaluation, config wiring) and generation (Ollama client/config/factory + prompt/citation templates + context assembler) (901 passing)
 - [x] Chunking contract (step 2.3.1: `Chunker` / `ChunkConfig` / `Chunk`)
 - [x] Fixed-size chunking (step 2.3.2: char/token aware, page-preserving)
 - [x] Sentence-aware chunking (step 2.3.3: boundaries, abbreviations, overlap)
@@ -249,10 +249,11 @@ Question → Embed → Vector Search → Retrieve Top-K → Build Prompt → Gen
 - Metadata filtering
 - Config-driven retriever factory and evaluation defaults
 
-### Phase 7 – LLM Integration & Generation 🔄 *(Stage C in progress; 7.1–7.2 done)*
+### Phase 7 – LLM Integration & Generation 🔄 *(Stage C in progress; 7.1–7.3 done)*
 - Ollama client wrapper ✅
 - Prompt templates (system, user, context) ✅
 - Source citation formatting ✅ (`[source, page]`)
+- Context assembly ✅ (deduplicated, token-budgeted, citation-ready)
 - Streaming responses (client done; service path in 7.5)
 - "I don't know" refusal constant ready; grounding gate in 7.4
 
@@ -376,6 +377,7 @@ output paths and targets when choosing the next development task.
 | `generation/config.py` | — (7.1; not in Phase 2 plan table) | 100% |
 | `generation/factory.py` | — (7.1; not in Phase 2 plan table) | 100% |
 | `generation/prompts.py` | — (7.2; not in Phase 2 plan table) | 100% |
+| `generation/context.py` | — (7.3; not in Phase 2 plan table) | 100% |
 | `vector_store.py` | 95% | 100% |
 | `pipeline.py` | — (2.4.3/2.5.1/2.5.4; not in plan table) | 100% |
 | `config.py` | — (2.5.2; not in plan table) | 100% |
@@ -415,7 +417,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 - [x] Idempotent: re-ingest same dir → 0 new chunks (orchestration test + live ChromaDB smoke)
 - [x] Resume: interrupt between documents → restart completes (per-document checkpoint, two-run smoke)
 - [ ] Observability: JSON logs, Prometheus metrics exposed
-- [x] Coverage ≥85% unit (current: 99% ingestion, 100% retrieval/generation/config/prompts, 835 tests)
+- [x] Coverage ≥85% unit (current: 99% ingestion, 100% retrieval/generation/config/prompts/context, 901 tests)
 - [ ] Documentation: `docs/INGESTION.md` with config examples
 
 #### Step 2.3.1 decisions (resolved)
@@ -569,7 +571,17 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 4. Citations use one canonical shape: `[source, page]`, or `[source]` when the page is unknown. `Citation`, `format_citation()` and `parse_citations()` validate sources/pages and give later answer validation and the API a single parser; sources containing commas are supported.
 5. `render_user()` rejects empty context so a caller cannot accidentally prompt the model with no grounding. The refusal constant is ready for the 7.4 gate; prompt rendering stays independent of context assembly (7.3) and the client (7.1).
 
-#### Next step: Stage C — 7.3 Context assembler
+#### Step 7.3 decisions (resolved)
+
+1. `generation/context.py` adds `ContextAssembler.assemble(results)` returning an immutable `AssembledContext`. It consumes ranked `RetrievalResult` objects and knows nothing about prompts or the LLM client; `PromptTemplates.render_user(question, assembled.text)` is the only hand-off point.
+2. Deduplication uses both the stable chunk ID and normalized text (whitespace-collapsed, casefolded), keeping the highest-ranked occurrence. Rank order is otherwise preserved, so the model sees the retriever's ranking rather than config order.
+3. Each entry is rendered as its canonical citation line, a newline, then the chunk text. The assembler reuses the 7.2 `Citation` type, so headers match prompt instructions and `parse_citations()` exactly: `[source, page]` when paginated, `[source]` otherwise. A missing source becomes `unknown`, brackets are replaced with parentheses and whitespace/newlines are collapsed so a citation can never break the format; invalid page values are omitted.
+4. The hard token budget defaults to `Settings.max_context_tokens` (`4000`) through `ContextAssembler.from_settings()`, completing the env/`.env` → YAML/JSON → explicit-argument bridge used by the rest of the project. The tokenizer is injectable and `tiktoken`'s `cl100k_base` is loaded lazily, so empty input and unit tests never download or load an encoder.
+5. Assembly is greedy in rank order: entries are added while they fit, and the first entry that overflows is truncated to the remaining budget (using `encode`/`decode`) rather than silently dropping the best-ranked chunk; lower-ranked results after that point are counted as dropped. `token_count`, `duplicate_count`, `dropped_count`, `truncated` and `to_dict()` give the 7.4 gate, 7.5 generation service and Stage D API the statistics they need without re-parsing the block.
+
+#### Next step: Stage C — 7.4 Grounding gate
+
+The gate can use `AssembledContext.is_empty`, `dropped_count`/`duplicate_count` and the retriever's best score before prompting; when context is insufficient it must return `DEFAULT_REFUSAL_MESSAGE` without calling the LLM.
 
 ## Complete Development Roadmap (Verified Status → Production Ready)
 
@@ -577,11 +589,11 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 ✅ Completed · 🔄 Partially implemented / in progress · 📋 Planned · 🚫 Missing / not defined · ⚠️ Needs improvement
 
-### Verified current state (2026-12-03)
+### Verified current state (2026-12-04)
 
-- Last committed snapshot: `ee8059b feat(generation): add Ollama client (step 7.1)`; Phase 7 step 7.2 is implemented in this working tree and ready to commit.
-- Tests: **835 passing**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
-- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**` and `src/airag/generation/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()`, generation via `create_ollama_client()`, and grounded prompt/citation helpers are ready for the generation service; there is still no API or frontend module.
+- Last committed snapshot: `5a01097 feat(generation): add grounded prompt templates (step 7.2)`; Phase 7 step 7.3 is implemented in this working tree and ready to commit.
+- Tests: **901 passing**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
+- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**` and `src/airag/generation/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()`, generation via `create_ollama_client()`, and generation now has a typed client, grounded prompt/citation helpers and a deduplicated token-budgeted context assembler ready for the generation service; there is still no API or frontend module.
 - `demo/session_1_*.py` are learning scripts with model-free self-tests; they are not production services.
 - `docs/ARCHITECTURE.md`, `DECISIONS.md`, `LEARNING_ROADMAP.md`, `RAG_CONCEPTS.md` contain substantial drafts (1,210 lines total), not placeholders. `docs/DEVELOPMENT_LOG.md` and `docs/API.md` do not exist.
 
@@ -589,8 +601,8 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 | Category | Items | Evidence / notes |
 |----------|-------|------------------|
-| ✅ Completed | Phases 0–2 (Phase 2 steps 2.1.1–2.6.4), Phase 6 steps 6.1–6.5 and Phase 7 steps 7.1–7.2 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing, evaluation harness, config-driven retriever factory, a retrying typed Ollama client with config/env wiring, and validated grounded prompt/citation templates; all unit-tested |
-| 🔄 Partial | Generation / API / frontend | Stage B is complete and Stage C has its LLM client and prompts; context assembly, grounding gate, generation service, Stage D API and Stage E frontend are not started |
+| ✅ Completed | Phases 0–2 (Phase 2 steps 2.1.1–2.6.4), Phase 6 steps 6.1–6.5 and Phase 7 steps 7.1–7.3 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing, evaluation harness, config-driven retriever factory, a retrying typed Ollama client with config/env wiring, validated grounded prompt/citation templates, and a deduplicated token-budgeted context assembler; all unit-tested |
+| 🔄 Partial | Generation / API / frontend | Stage B is complete and Stage C has its LLM client, prompts and context assembler; the grounding gate, generation service, Stage D API and Stage E frontend are not started |
 | 📋 Planned | Generation service, FastAPI, frontend, advanced RAG, production readiness | Existing README Phases 7–11; generation service/API modules not created yet |
 | 🚫 Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `Dockerfile`, `docker-compose.yml`, `scripts/`, integration/E2E tests | Verified by file listing |
 | ⚠️ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See “Known issues and technical debt” below |
@@ -601,7 +613,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 |-------|-------|-----------|------------|--------|
 | A | 2.6 | Error handling, observability, failure recovery | Phase 2 ingestion (done) | ✅ Completed |
 | B | 6 | Retrieval service over stored chunks | A (errors/metrics), vector store | ✅ Completed (6.1–6.5) |
-| C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | 🔄 Partial (7.1–7.2 done) |
+| C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | 🔄 Partial (7.1–7.3 done) |
 | D | 8 | FastAPI REST API exposing ingestion + Q&A | A–C | 📋 |
 | E | 9 | React frontend | D | 📋 |
 | F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | B–D + evaluation harness | 📋 |
@@ -667,17 +679,17 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 **Implementation tasks**
 - [x] 7.1 `OllamaClient`: async wrapper over `ollama`/`httpx` with config model/options/timeouts, bounded retries with backoff, generate/chat/stream/complete, typed errors — `src/airag/generation/{config,client,factory}.py`, 100% coverage.
 - [x] 7.2 Prompt templates: validated grounding system prompt, user/context template, refusal string, citation formatting/parsing (`[source, page]`) and prompt-injection-safe rendering — `src/airag/generation/prompts.py`, 100% coverage.
-- [ ] 7.3 Context assembler: top-k retrieval results → deduplicated, token-budgeted context block.
+- [x] 7.3 Context assembler: top-k retrieval results → deduplicated, token-budgeted, citation-ready context block with injectable/lazy tokenizer and assembly stats — `src/airag/generation/context.py`, 100% coverage.
 - [ ] 7.4 Grounding gate: if best score < threshold or no chunks → return “I don't know” without calling the LLM.
 - [ ] 7.5 Streaming API and non-streaming path; map provider errors to Stage A exception hierarchy.
 
 **Dependencies:** Stage B retriever, Ollama installed locally for manual checks; tests use a fake client.
 
-**Deliverables:** `generation/client.py`, `config.py`, `factory.py`, `prompts.py`, `service.py`, `tests/unit/test_generation_*.py`.
+**Deliverables:** `generation/client.py`, `config.py`, `factory.py`, `prompts.py`, `context.py`, `service.py`, `tests/unit/test_generation_*.py`.
 
 **Acceptance criteria:** answer text contains at least one valid citation when context is sufficient; insufficient context returns the refusal string and makes zero LLM calls; streaming yields incremental chunks; provider failure raises a typed error.
 
-**Testing:** unit with fake client; prompt-injection regression tests; optional manual smoke with `llama3.2:3b`.
+**Testing:** unit with fake client; prompt-injection and context dedupe/budget tests; optional manual smoke with `llama3.2:3b`.
 
 ---
 
@@ -784,14 +796,15 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 9. **Done → 6.5 config wiring:** added retrieval fields to `IngestionConfig`, `from_settings()` layering, `retrieval/factory.py`, configurable `ChromaRetriever` defaults and evaluation `--config`; 34 new tests (599 total).
 10. **Done → Stage C / 7.1 Ollama client:** added `generation/config.py`, `client.py` and `factory.py` with env/YAML layering, bounded retry/backoff, generate/chat/stream/mode dispatch, typed errors and lazy provider injection; 160 new tests (759 total).
 11. **Done → Stage C / 7.2 prompt templates:** added `generation/prompts.py` with grounded system/user/refusal templates, placeholder validation, citation formatting/parsing and injection-safe rendering; 76 new tests (835 total).
-12. **Now → 7.3 context assembler**, then the grounding gate, streaming generation service and Stage D API → Stage E frontend.
-13. Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
+12. **Done → Stage C / 7.3 context assembler:** added `generation/context.py` with chunk/text deduplication, rank preservation, canonical citation headers, token-budgeted greedy packing with truncation, lazy/injectable tokenizer and assembly statistics; 66 new tests (901 total).
+13. **Now → 7.4 grounding gate**, then the streaming generation service and Stage D API → Stage E frontend.
+14. Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
 ### Known issues, risks and technical debt
 
 - ⚠️ Whole-tree `ruff check src/airag/ingestion tests/unit` still reports pre-existing debt (duplicate test names in `test_pdf.py`, trailing-newline warnings, one `B904`); scoped gates pass.
 - ⚠️ `section` metadata is undefined for non-markdown formats — DoD item deliberately unchecked.
-- ✅ Settings layering is resolved for pipelines and generation: env `Settings` → `IngestionConfig.from_settings()` / `OllamaConfig.from_settings()` / `PromptTemplates.from_settings()` → YAML/JSON config → explicit arguments/CLI flags. Keep future API settings on the same bridge rather than reading env directly.
+- ✅ Settings layering is resolved for pipelines and generation: env `Settings` → `IngestionConfig.from_settings()` / `OllamaConfig.from_settings()` / `PromptTemplates.from_settings()` / `ContextAssembler.from_settings()` → YAML/JSON config → explicit arguments/CLI flags. Keep future API settings on the same bridge rather than reading env directly.
 - ⚠️ The default `SentenceTransformer` embedder loads model weights lazily and may download them on first real use; no offline strategy is defined yet.
 - ⚠️ Section 2.3.3 deviates from the plan by using a regex splitter instead of spaCy/NLTK (documented in decisions).
 - 🚫 Missing: `LICENSE`, `.github/` CI, `docs/DEVELOPMENT_LOG.md`, `docs/API.md`, `docs/INGESTION.md`, integration/E2E tests, Docker files.
@@ -829,6 +842,7 @@ airag/
 │   │   │   ├── __init__.py     # Public generation API re-exports
 │   │   │   ├── config.py       # OllamaConfig + env/file layering (7.1)
 │   │   │   ├── client.py       # Async retrying OllamaClient (7.1)
+│   │   │   ├── context.py      # Deduped token-budgeted context (7.3)
 │   │   │   ├── factory.py      # create_ollama_client (7.1)
 │   │   │   └── prompts.py      # Grounded templates + citations (7.2)
 │   │   └── ingestion/          # Phase 2 document ingestion
@@ -845,7 +859,7 @@ airag/
 │   │       ├── vector_store.py # Batched idempotent ChromaDB upserts (2.4.2)
 │   │       └── loaders/        # base.py, pdf.py, docx.py, markdown.py, text.py
 ├── tests/                      # Test suite (repository root, not src/tests)
-│   ├── unit/                   # 835 unit tests
+│   ├── unit/                   # 901 unit tests
 │   ├── integration/            # (planned)
 │   └── fixtures/               # queries.jsonl labelled retrieval cases
 ├── .env.example                # Environment template
@@ -1025,7 +1039,7 @@ PYTHONPATH=src ./.venv/Scripts/python.exe -m pytest tests/unit -q \
   --cov=src.airag.retrieval --cov=src.airag.ingestion.config \
   --cov-report=term-missing
 
-# Generation coverage (steps 7.1-7.2 targets: 100%)
+# Generation coverage (steps 7.1-7.3 targets: 100%)
 PYTHONPATH=src ./.venv/Scripts/python.exe -m pytest tests/unit -q \
   --cov=src.airag.generation --cov=src.airag.ingestion.config \
   --cov=src.airag.ingestion.exceptions --cov-report=term-missing
@@ -1134,7 +1148,7 @@ Built as a structured learning journey. Special thanks to the open-source commun
 Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)**
 above for step IDs, output files and coverage targets, and **Complete Development
 Roadmap** above for the full path to production readiness; Stage B is complete,
-Stage C is in progress (7.1–7.2 done), next step is 7.3 — context assembler.
+Stage C is in progress (7.1–7.3 done), next step is 7.4 — grounding gate.
 
 | Deliverable | Status |
 |-------------|--------|
@@ -1171,7 +1185,8 @@ Stage C is in progress (7.1–7.2 done), next step is 7.3 — context assembler.
 | 6.5: retrieval config wiring + `create_retriever()` factory | ✅ |
 | 7.1: async retrying Ollama client + config/env wiring + `create_ollama_client()` | ✅ |
 | 7.2: grounded prompt/citation templates + injection-safe rendering | ✅ |
-| Unit tests (835 passing, 99% ingestion / 100% retrieval, generation, prompts & config coverage) | ✅ |
+| 7.3: deduplicated, token-budgeted context assembler | ✅ |
+| Unit tests (901 passing, 99% ingestion / 100% retrieval, generation, prompts, context & config coverage) | ✅ |
 
 > Note: the written plan contains no step "2.5.5". The service and CLI were
 > implemented against the closest real plan items (2.5.1 / 2.5.2) and are
@@ -1179,4 +1194,4 @@ Stage C is in progress (7.1–7.2 done), next step is 7.3 — context assembler.
 
 ---
 
-**Last Updated:** 2026-12-03 | **Phase:** 1 ✅ Complete | **Phase 2:** ✅ Complete (2.1–2.6 done) | **Stage B:** ✅ Complete (6.1–6.5) | **Stage C:** 🔄 In progress (7.1–7.2 done), next 7.3 context assembler. Full remaining roadmap: **Complete Development Roadmap** above.
+**Last Updated:** 2026-12-04 | **Phase:** 1 ✅ Complete | **Phase 2:** ✅ Complete (2.1–2.6 done) | **Stage B:** ✅ Complete (6.1–6.5) | **Stage C:** 🔄 In progress (7.1–7.3 done), next 7.4 grounding gate. Full remaining roadmap: **Complete Development Roadmap** above.
