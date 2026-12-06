@@ -24,6 +24,13 @@ from src.airag.generation.context import (
     assemble_context,
 )
 from src.airag.generation.factory import create_ollama_client
+from src.airag.generation.grounding import (
+    DEFAULT_GROUNDING_THRESHOLD,
+    GroundingDecision,
+    GroundingGate,
+    GroundingReason,
+    evaluate_grounding,
+)
 from src.airag.generation.prompts import (
     CITATION_FORMAT,
     DEFAULT_REFUSAL_MESSAGE,
@@ -38,6 +45,7 @@ from src.airag.generation.prompts import (
 __all__ = [
     "CITATION_FORMAT",
     "DEFAULT_BASE_URL",
+    "DEFAULT_GROUNDING_THRESHOLD",
     "DEFAULT_MAX_CONTEXT_TOKENS",
     "DEFAULT_MODEL",
     "DEFAULT_REFUSAL_MESSAGE",
@@ -50,6 +58,9 @@ __all__ = [
     "ContextAssembler",
     "ContextEntry",
     "GenerationResult",
+    "GroundingDecision",
+    "GroundingGate",
+    "GroundingReason",
     "OllamaClient",
     "OllamaConfig",
     "PromptTemplates",
@@ -57,6 +68,7 @@ __all__ = [
     "assemble_context",
     "create_ollama_client",
     "default_chat_fn",
+    "evaluate_grounding",
     "format_citation",
     "load_generation_config",
     "parse_citations",
