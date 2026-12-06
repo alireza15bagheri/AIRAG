@@ -41,6 +41,7 @@ from src.airag.generation.prompts import (
     format_citation,
     parse_citations,
 )
+from src.airag.generation.service import GenerationAnswer, GenerationService
 
 __all__ = [
     "CITATION_FORMAT",
@@ -57,7 +58,9 @@ __all__ = [
     "Citation",
     "ContextAssembler",
     "ContextEntry",
+    "GenerationAnswer",
     "GenerationResult",
+    "GenerationService",
     "GroundingDecision",
     "GroundingGate",
     "GroundingReason",

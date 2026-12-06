@@ -9,7 +9,7 @@
 
 AIRAG (AI Retrieval-Augmented Generation) is a personal knowledge base and document question-answering system. It enables users to upload documents (PDF, Markdown, TXT, DOCX), process them into searchable chunks, and ask natural-language questions that are answered using only the information contained in the uploaded documents.
 
-**Current Status:** Phase 1 – Understanding RAG Concepts ✅ **Complete** | Phase 2 – Document Ingestion ✅ **Complete** (all steps 2.1–2.6 implemented and tested; Stage B / Phase 6 retrieval ✅ **Complete** — 6.1–6.5 done; Stage C / Phase 7 🔄 **In progress** — 7.1 Ollama client, 7.2 prompt templates, 7.3 context assembler and 7.4 grounding gate done, next 7.5 generation service). See **Complete Development Roadmap** below for the path to production readiness.
+**Current Status:** Phase 1 â€“ Understanding RAG Concepts âœ… **Complete** | Phase 2 â€“ Document Ingestion âœ… **Complete** (all steps 2.1â€“2.6 implemented and tested; Stage B / Phase 6 retrieval âœ… **Complete** â€” 6.1â€“6.5 done; Stage C / Phase 7 âœ… **Complete** â€” 7.1 Ollama client, 7.2 prompt templates, 7.3 context assembler, 7.4 grounding gate and 7.5 generation service done, next Stage D / 8.1 FastAPI app). See **Complete Development Roadmap** below for the path to production readiness.
 
 ---
 
@@ -33,21 +33,21 @@ AIRAG (AI Retrieval-Augmented Generation) is a personal knowledge base and docum
  
 | Feature | Status | Description |
 |---------|--------|-------------|
-| Document upload (PDF, MD, TXT, DOCX) | 🔄 Partial | Loaders + factory implemented; HTTP upload endpoint planned (Phase 8) |
-| Text extraction & normalization | ✅ Implemented | Metadata preserved, encoding/whitespace normalized, errors wrapped |
-| Recursive directory ingestion & CLI | ✅ Implemented | Discovery, hash deduplication, full pipeline `ingest`, JSON/human output |
-| Configurable text chunking | ✅ Implemented | Fixed-size, sentence-aware and semantic strategies; strategy comparison partly documented |
-| Embedding generation | 🔄 Partial | `EmbeddingService` with batch/cache/retry; model comparison not yet implemented |
-| Vector database (ChromaDB) | 🔄 Partial | Idempotent writer + retrieval service implemented; full CRUD endpoints pending |
-| Semantic retrieval | ✅ Implemented | `ChromaRetriever` with top-k/thresholds/filters, query preprocessing, config factory and recall/precision/MRR evaluation |
-| LLM integration (Ollama) | 📋 Planned | Local LLM, prompt construction, source attribution |
-| FastAPI REST API | 📋 Planned | Document management, Q&A endpoints, OpenAPI docs |
-| Conversation history | 📋 Planned | Multi-turn dialogue support |
-| React frontend | 📋 Planned | Document UI, chat interface, citations |
-| Advanced RAG (reranking, hybrid search, etc.) | 📋 Planned | Phase 10+ enhancements |
-| Production readiness (Docker, monitoring, security) | 📋 Planned | Phase 11+ |
+| Document upload (PDF, MD, TXT, DOCX) | ðŸ”„ Partial | Loaders + factory implemented; HTTP upload endpoint planned (Phase 8) |
+| Text extraction & normalization | âœ… Implemented | Metadata preserved, encoding/whitespace normalized, errors wrapped |
+| Recursive directory ingestion & CLI | âœ… Implemented | Discovery, hash deduplication, full pipeline `ingest`, JSON/human output |
+| Configurable text chunking | âœ… Implemented | Fixed-size, sentence-aware and semantic strategies; strategy comparison partly documented |
+| Embedding generation | ðŸ”„ Partial | `EmbeddingService` with batch/cache/retry; model comparison not yet implemented |
+| Vector database (ChromaDB) | ðŸ”„ Partial | Idempotent writer + retrieval service implemented; full CRUD endpoints pending |
+| Semantic retrieval | âœ… Implemented | `ChromaRetriever` with top-k/thresholds/filters, query preprocessing, config factory and recall/precision/MRR evaluation |
+| LLM integration (Ollama) | ðŸ“‹ Planned | Local LLM, prompt construction, source attribution |
+| FastAPI REST API | ðŸ“‹ Planned | Document management, Q&A endpoints, OpenAPI docs |
+| Conversation history | ðŸ“‹ Planned | Multi-turn dialogue support |
+| React frontend | ðŸ“‹ Planned | Document UI, chat interface, citations |
+| Advanced RAG (reranking, hybrid search, etc.) | ðŸ“‹ Planned | Phase 10+ enhancements |
+| Production readiness (Docker, monitoring, security) | ðŸ“‹ Planned | Phase 11+ |
 
-**Legend:** ✅ Implemented | 🔄 In Progress | 📋 Planned | 🚫 Not Started
+**Legend:** âœ… Implemented | ðŸ”„ In Progress | ðŸ“‹ Planned | ðŸš« Not Started
 
 ---
 
@@ -78,7 +78,7 @@ AIRAG (AI Retrieval-Augmented Generation) is a personal knowledge base and docum
 | Vector DB | **ChromaDB** | 1.5.9 | Local, persistent, no separate server needed |
 | Local LLM | **Ollama** | 0.6.3 | `llama3.2:3b` or `phi3:mini` for 8GB VRAM |
 | HTTP Client | **HTTPX** | 0.28.1 | Async requests for LLM APIs |
-| LLM Abstraction | Custom interface | — | Swappable: Ollama, OpenAI, Anthropic, etc. |
+| LLM Abstraction | Custom interface | â€” | Swappable: Ollama, OpenAI, Anthropic, etc. |
 
 ### Development & Infrastructure
 | Tool | Purpose |
@@ -91,7 +91,7 @@ AIRAG (AI Retrieval-Augmented Generation) is a personal knowledge base and docum
 | **MyPy** | Type checking (dev dependency) |
 
 ### Frontend (Future)
-- **React** (TypeScript) – Phase 9+
+- **React** (TypeScript) â€“ Phase 9+
 
 ---
 
@@ -124,20 +124,20 @@ flowchart TD
 ### Component Interaction
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                        AIRAG APPLICATION                        │
-├─────────────────────────────────────────────────────────────────┤
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐          │
-│  │   Ingestion  │  │   Retrieval  │  │  Generation  │          │
-│  │   Service    │──▶│   Service    │──▶│   Service    │          │
-│  └──────────────┘  └──────────────┘  └──────────────┘          │
-│         │                │                │                      │
-│         ▼                ▼                ▼                      │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐          │
-│  │ Document     │  │ Vector Store │  │ LLM Provider │          │
-│  │ Loaders      │  │ (ChromaDB)   │  │ (Ollama/API) │          │
-│  └──────────────┘  └──────────────┘  └──────────────┘          │
-└─────────────────────────────────────────────────────────────────┘
+â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
+â”‚                        AIRAG APPLICATION                        â”‚
+â”œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¤
+â”‚  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”          â”‚
+â”‚  â”‚   Ingestion  â”‚  â”‚   Retrieval  â”‚  â”‚  Generation  â”‚          â”‚
+â”‚  â”‚   Service    â”‚â”€â”€â–¶â”‚   Service    â”‚â”€â”€â–¶â”‚   Service    â”‚          â”‚
+â”‚  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜          â”‚
+â”‚         â”‚                â”‚                â”‚                      â”‚
+â”‚         â–¼                â–¼                â–¼                      â”‚
+â”‚  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”          â”‚
+â”‚  â”‚ Document     â”‚  â”‚ Vector Store â”‚  â”‚ LLM Provider â”‚          â”‚
+â”‚  â”‚ Loaders      â”‚  â”‚ (ChromaDB)   â”‚  â”‚ (Ollama/API) â”‚          â”‚
+â”‚  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜          â”‚
+â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
 ```
 
 ---
@@ -146,7 +146,7 @@ flowchart TD
 
 ### 1. Document Ingestion
 ```
-Document → Extract Text → Normalize → Chunk → Embed → Store in Vector DB
+Document â†’ Extract Text â†’ Normalize â†’ Chunk â†’ Embed â†’ Store in Vector DB
 ```
 - **Extraction**: Pull raw text + metadata (page numbers, headers) from files
 - **Normalization**: Clean whitespace, fix encoding, standardize formatting
@@ -156,7 +156,7 @@ Document → Extract Text → Normalize → Chunk → Embed → Store in Vector 
 
 ### 2. Query Processing
 ```
-Question → Embed → Vector Search → Retrieve Top-K → Build Prompt → Generate Answer
+Question â†’ Embed â†’ Vector Search â†’ Retrieve Top-K â†’ Build Prompt â†’ Generate Answer
 ```
 - **Query Embedding**: Same model as document embeddings for semantic alignment
 - **Similarity Search**: Cosine similarity in vector space finds relevant chunks
@@ -171,8 +171,8 @@ Question → Embed → Vector Search → Retrieve Top-K → Build Prompt → Gen
 
 ## Project Roadmap and Development Phases
 
-### Phase 0 – Project Foundation ✅ **Complete**
-- [x] Repository initialized with Git remote (`origin` → GitHub)
+### Phase 0 â€“ Project Foundation âœ… **Complete**
+- [x] Repository initialized with Git remote (`origin` â†’ GitHub)
 - [x] Architecture planned and documented
 - [x] Technology stack selected and documented
 - [x] Python environment setup (Python 3.15.2, `.venv` virtual environment)
@@ -187,7 +187,7 @@ Question → Embed → Vector Search → Retrieve Top-K → Build Prompt → Gen
 
 > **Note on Python 3.15 + onnxruntime:** ChromaDB 1.5.9 requires `onnxruntime` which has no wheel for Python 3.15 yet. **Workaround**: Use `SentenceTransformerEmbeddingFunction` (our intended architecture) instead of ChromaDB's default ONNX embedder. Verified working.
 
-### Phase 1 – Understanding RAG Concepts ✅ **Complete**
+### Phase 1 â€“ Understanding RAG Concepts âœ… **Complete**
 *Before coding: interactive learning sessions with code demonstrations*
 - What are LLMs, Transformers, tokens?
 - What are embeddings and vector space?
@@ -195,21 +195,21 @@ Question → Embed → Vector Search → Retrieve Top-K → Build Prompt → Gen
 - Vector databases and ANN algorithms
 - Complete RAG pipeline walkthrough
 
-### Phase 2 – Document Ingestion ✅ **Complete**
+### Phase 2 â€“ Document Ingestion âœ… **Complete**
 - [x] Multi-format loaders: PDF, DOCX, Markdown, TXT (factory-based extension routing)
 - [x] Metadata extraction: source, page count, format, dates, encoding, structure
 - [x] Error handling for corrupted, encrypted and unsupported files
 - [x] `ExtractedDocument` / `LoadResult` models with SHA-256 content hash and timestamps
 - [x] Recursive directory ingestion service with content deduplication
 - [x] CLI: `python -m src.airag.ingestion.cli {directory,files,extensions,ingest}`
-- [x] Unit tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval (base, Chroma, preprocessing, evaluation, config wiring) and generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate) (980 passing)
+- [x] Unit tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval (base, Chroma, preprocessing, evaluation, config wiring) and generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate + generation service) (1011 passing)
 - [x] Chunking contract (step 2.3.1: `Chunker` / `ChunkConfig` / `Chunk`)
 - [x] Fixed-size chunking (step 2.3.2: char/token aware, page-preserving)
 - [x] Sentence-aware chunking (step 2.3.3: boundaries, abbreviations, overlap)
 - [x] Semantic chunking (step 2.3.4: embedding-similarity boundaries)
 - [x] Embedding service (step 2.4.1: batched, cached, retry/backoff)
 - [x] Vector store writer (step 2.4.2: batched upsert, idempotent by hash)
-- [x] Chunk → embedding → document ID pipeline (step 2.4.3)
+- [x] Chunk â†’ embedding â†’ document ID pipeline (step 2.4.3)
 - [x] Full `IngestionPipeline` orchestrator (step 2.5.1)
 - [x] YAML/JSON config + CLI wired to the orchestrator (step 2.5.2)
 - [x] Progress reporting and checkpoint resume (step 2.5.4)
@@ -224,60 +224,60 @@ Question → Embed → Vector Search → Retrieve Top-K → Build Prompt → Gen
 > The detailed section after Phase 11 is authoritative for step numbers,
 > file outputs, coverage targets and acceptance criteria.
 
-### Phase 3 – Text Chunking ✅ *(tracked as Phase 2 step 2.3 — implemented)*
+### Phase 3 â€“ Text Chunking âœ… *(tracked as Phase 2 step 2.3 â€” implemented)*
 - Configurable chunk size / overlap
 - Strategies: fixed-size, sentence-aware, semantic
 - Metadata propagation to chunks
 - Visualization of chunk boundaries
 
-### Phase 4 – Embeddings ✅ *(tracked as Phase 2 step 2.4.1 — implemented)*
+### Phase 4 â€“ Embeddings âœ… *(tracked as Phase 2 step 2.4.1 â€” implemented)*
 - Sentence Transformers integration
 - Model comparison (MiniLM, MPNet, E5, BGE)
 - Batch embedding generation
 - Dimension and similarity metric analysis
 
-### Phase 5 – Vector Database ✅ *(tracked as steps 2.4.2–2.4.4 plus Phase 6 retrieval; writer + retriever implemented)*
+### Phase 5 â€“ Vector Database âœ… *(tracked as steps 2.4.2â€“2.4.4 plus Phase 6 retrieval; writer + retriever implemented)*
 - ChromaDB setup (persistent client)
 - Collection management
 - Vector upserts and retrieval; full CRUD endpoints remain Phase 8
 - Similarity search with filters
 
-### Phase 6 – Retrieval Pipeline ✅ *(Stage B complete; steps 6.1–6.5)*
+### Phase 6 â€“ Retrieval Pipeline âœ… *(Stage B complete; steps 6.1â€“6.5)*
 - Query preprocessing
 - Top-k retrieval with thresholds
 - Retrieval evaluation (precision/recall concepts)
 - Metadata filtering
 - Config-driven retriever factory and evaluation defaults
 
-### Phase 7 – LLM Integration & Generation 🔄 *(Stage C in progress; 7.1–7.4 done)*
-- Ollama client wrapper ✅
-- Prompt templates (system, user, context) ✅
-- Source citation formatting ✅ (`[source, page]`)
-- Context assembly ✅ (deduplicated, token-budgeted, citation-ready)
-- Streaming responses (client done; service path in 7.5)
-- Grounding gate ✅ (no results / low score / empty context → refusal with zero LLM calls)
+### Phase 7 ? LLM Integration & Generation ? *(Stage C complete; 7.1?7.5 done)*
+- Ollama client wrapper ?
+- Prompt templates (system, user, context) ?
+- Source citation formatting ? (`[source, page]`)
+- Context assembly ? (deduplicated, token-budgeted, citation-ready)
+- Streaming responses ? (`answer()` non-streaming + `answer_stream()`; service in 7.5)
+- Grounding gate ? (no results / low score / empty context ? refusal with zero LLM calls)
 
-### Phase 8 – Complete RAG API 📋
+### Phase 8 â€“ Complete RAG API ðŸ“‹
 - FastAPI application structure
 - REST endpoints: documents, queries, health
 - OpenAPI/Swagger documentation
 - Integration tests
 - Error handling & validation
 
-### Phase 9 – Frontend 📋
+### Phase 9 â€“ Frontend ðŸ“‹
 - React + TypeScript setup
 - Document upload & management UI
 - Chat interface with citations
 - Conversation history panel
 
-### Phase 10 – Advanced RAG 📋
+### Phase 10 â€“ Advanced RAG ðŸ“‹
 - Hybrid search (BM25 + vector)
 - Reranking (cross-encoders)
 - Query rewriting / multi-query
 - Parent-child chunking
 - Agentic RAG patterns
 
-### Phase 11 – Production Readiness 📋
+### Phase 11 â€“ Production Readiness ðŸ“‹
 - Docker multi-stage builds
 - Structured logging (structlog)
 - Configuration management (pydantic-settings)
@@ -285,60 +285,60 @@ Question → Embed → Vector Search → Retrieve Top-K → Build Prompt → Gen
 - Monitoring (Prometheus/Grafana hooks)
 - Deployment documentation
 
-### Phase 2 – Detailed Implementation Plan (authoritative)
+### Phase 2 â€“ Detailed Implementation Plan (authoritative)
 
 Source of truth: `E:\projects\airag_phase2_planning.md` (kept outside the repo).
 This section mirrors that plan and adds live status; use **these** step IDs,
 output paths and targets when choosing the next development task.
 
-**Strategy:** modular, test-first, configurable, observable — loader abstraction
-→ metadata → chunking → embedding/vector store → orchestration/CLI → errors/logging.
+**Strategy:** modular, test-first, configurable, observable â€” loader abstraction
+â†’ metadata â†’ chunking â†’ embedding/vector store â†’ orchestration/CLI â†’ errors/logging.
 
 #### 2.1 Loader abstraction & factory
 
 | Step | Description | Output | Status |
 |------|-------------|--------|--------|
-| 2.1.1 | `DocumentLoader` abstract base class | `loaders/base.py` | ✅ |
-| 2.1.2 | `PDFLoader` (PyMuPDF) | `loaders/pdf.py` | ✅ |
-| 2.1.3 | `DocxLoader`, `MarkdownLoader`, `TextLoader` | `loaders/*.py` | ✅ |
-| 2.1.4 | `LoaderFactory` (extension → loader) | `factory.py` | ✅ |
+| 2.1.1 | `DocumentLoader` abstract base class | `loaders/base.py` | âœ… |
+| 2.1.2 | `PDFLoader` (PyMuPDF) | `loaders/pdf.py` | âœ… |
+| 2.1.3 | `DocxLoader`, `MarkdownLoader`, `TextLoader` | `loaders/*.py` | âœ… |
+| 2.1.4 | `LoaderFactory` (extension â†’ loader) | `factory.py` | âœ… |
 
 #### 2.2 Text extraction & metadata
 
 | Step | Description | Output | Status |
 |------|-------------|--------|--------|
-| 2.2.1 | `ExtractedDocument` dataclass | `models.py` | ✅ |
-| 2.2.2 | PDF metadata: page count, title, author, dates | `pdf.py::extract_metadata()` | ✅ |
-| 2.2.3 | DOCX metadata: core + custom properties | `docx.py::extract_metadata()` | ✅ |
-| 2.2.4 | Markdown metadata: frontmatter, heading hierarchy | `markdown.py::extract_metadata()` | ✅ |
-| 2.2.5 | Text metadata: encoding, line/char counts | `text.py::extract_metadata()` | ✅ |
+| 2.2.1 | `ExtractedDocument` dataclass | `models.py` | âœ… |
+| 2.2.2 | PDF metadata: page count, title, author, dates | `pdf.py::extract_metadata()` | âœ… |
+| 2.2.3 | DOCX metadata: core + custom properties | `docx.py::extract_metadata()` | âœ… |
+| 2.2.4 | Markdown metadata: frontmatter, heading hierarchy | `markdown.py::extract_metadata()` | âœ… |
+| 2.2.5 | Text metadata: encoding, line/char counts | `text.py::extract_metadata()` | âœ… |
 
 #### 2.3 Chunking strategies
 
 | Step | Description | Output | Status |
 |------|-------------|--------|--------|
-| 2.3.1 | `Chunker` protocol + `ChunkConfig` dataclass | `chunking/base.py` | ✅ (includes `Chunk` value object) |
-| 2.3.2 | `FixedSizeChunker` (size + overlap, char/token aware) | `chunking/fixed.py` | ✅ (100% coverage) |
-| 2.3.3 | `SentenceAwareChunker` (sentence boundaries + overlap) | `chunking/sentence.py` | ✅ (100% coverage; see deviation note) |
-| 2.3.4 | `SemanticChunker` (embedding-based boundaries) | `chunking/semantic.py` | ✅ (100% coverage) |
+| 2.3.1 | `Chunker` protocol + `ChunkConfig` dataclass | `chunking/base.py` | âœ… (includes `Chunk` value object) |
+| 2.3.2 | `FixedSizeChunker` (size + overlap, char/token aware) | `chunking/fixed.py` | âœ… (100% coverage) |
+| 2.3.3 | `SentenceAwareChunker` (sentence boundaries + overlap) | `chunking/sentence.py` | âœ… (100% coverage; see deviation note) |
+| 2.3.4 | `SemanticChunker` (embedding-based boundaries) | `chunking/semantic.py` | âœ… (100% coverage) |
 
 #### 2.4 Embedding & vector store integration
 
 | Step | Description | Output | Status |
 |------|-------------|--------|--------|
-| 2.4.1 | `EmbeddingService` (batched, cached, retry) | `embedding.py` | ✅ (100% coverage) |
-| 2.4.2 | `VectorStoreWriter` (upsert by content hash) | `vector_store.py` | ✅ (100% coverage) |
-| 2.4.3 | Chunk → embedding → document ID pipeline | `pipeline.py` (`EmbeddingPipeline`) | ✅ (100% coverage) |
-| 2.4.4 | Idempotent write: hash → skip if exists | `vector_store.py` | ✅ (skip-if-unchanged implemented in 2.4.2) |
+| 2.4.1 | `EmbeddingService` (batched, cached, retry) | `embedding.py` | âœ… (100% coverage) |
+| 2.4.2 | `VectorStoreWriter` (upsert by content hash) | `vector_store.py` | âœ… (100% coverage) |
+| 2.4.3 | Chunk â†’ embedding â†’ document ID pipeline | `pipeline.py` (`EmbeddingPipeline`) | âœ… (100% coverage) |
+| 2.4.4 | Idempotent write: hash â†’ skip if exists | `vector_store.py` | âœ… (skip-if-unchanged implemented in 2.4.2) |
 
 #### 2.5 Orchestration & CLI
 
 | Step | Description | Output | Status |
 |------|-------------|--------|--------|
-| 2.5.1 | `IngestionPipeline` (load → extract → chunk → embed → store) | `pipeline.py` | ✅ (full orchestrator; 100% coverage) |
-| 2.5.2 | CLI: `airag ingest <path> [--recursive] [--config]` | `cli/ingest.py` | ✅ (as `ingestion/cli.py`, full pipeline wired) |
-| 2.5.2* | YAML/JSON config for chunking/embedding/loaders | `config/ingestion.yaml` | ✅ (`ingestion/config.py` + sample file) |
-| 2.5.4 | Progress reporting (tqdm), resume/checkpoint | `pipeline.py` | ✅ (`CheckpointManager` + `TqdmProgress`, 100% coverage) |
+| 2.5.1 | `IngestionPipeline` (load â†’ extract â†’ chunk â†’ embed â†’ store) | `pipeline.py` | âœ… (full orchestrator; 100% coverage) |
+| 2.5.2 | CLI: `airag ingest <path> [--recursive] [--config]` | `cli/ingest.py` | âœ… (as `ingestion/cli.py`, full pipeline wired) |
+| 2.5.2* | YAML/JSON config for chunking/embedding/loaders | `config/ingestion.yaml` | âœ… (`ingestion/config.py` + sample file) |
+| 2.5.4 | Progress reporting (tqdm), resume/checkpoint | `pipeline.py` | âœ… (`CheckpointManager` + `TqdmProgress`, 100% coverage) |
 
 > There is **no step 2.5.5** in the source plan. Directory traversal is a
 > 2.5.1 responsibility; the existing service/CLI are documented against 2.5.1/2.5.2.
@@ -347,10 +347,10 @@ output paths and targets when choosing the next development task.
 
 | Step | Description | Output | Status |
 |------|-------------|--------|--------|
-| 2.6.1 | Exception hierarchy (`LoadError`, `ChunkError`, `EmbeddingError`) | `exceptions.py` | ✅ (finalized, 100% coverage) |
-| 2.6.2 | Structured logging (JSON, correlation IDs) | `logging.py` | ✅ (100% coverage, CLI wired) |
-| 2.6.3 | Metrics: files, chunks, latency | `metrics.py` | ✅ (100% coverage, pipelines + CLI wired) |
-| 2.6.4 | Dead letter queue: failed files → retry / review | `dlq.py`, `pipeline.py` | ✅ (100% coverage, CLI retry wired) |
+| 2.6.1 | Exception hierarchy (`LoadError`, `ChunkError`, `EmbeddingError`) | `exceptions.py` | âœ… (finalized, 100% coverage) |
+| 2.6.2 | Structured logging (JSON, correlation IDs) | `logging.py` | âœ… (100% coverage, CLI wired) |
+| 2.6.3 | Metrics: files, chunks, latency | `metrics.py` | âœ… (100% coverage, pipelines + CLI wired) |
+| 2.6.4 | Dead letter queue: failed files â†’ retry / review | `dlq.py`, `pipeline.py` | âœ… (100% coverage, CLI retry wired) |
 
 #### Testing framework and targets
 
@@ -359,41 +359,42 @@ output paths and targets when choosing the next development task.
 | `loaders/pdf.py` | 90% | 92% |
 | `loaders/docx.py` | 90% | 100% |
 | `loaders/markdown.py` | 90% | 95% |
-| `chunking/base.py` | — (contract; not in plan table) | 100% |
+| `chunking/base.py` | â€” (contract; not in plan table) | 100% |
 | `chunking/fixed.py` | 95% | 100% |
 | `chunking/sentence.py` | 85% | 100% |
 | `chunking/semantic.py` | 80% | 100% |
 | `embedding.py` | 90% | 100% |
-| `exceptions.py` | — (not in plan table) | 100% |
-| `logging.py` | — (not in plan table) | 100% |
-| `metrics.py` | — (not in plan table) | 100% |
-| `dlq.py` | — (not in plan table) | 100% |
-| `retrieval/base.py` | — (6.1; not in Phase 2 plan table) | 100% |
-| `retrieval/chroma.py` | — (6.2; not in Phase 2 plan table) | 100% |
-| `retrieval/preprocessing.py` | — (6.3; not in Phase 2 plan table) | 100% |
-| `retrieval/evaluation.py` | — (6.4; not in Phase 2 plan table) | 100% |
-| `retrieval/factory.py` | — (6.5; not in Phase 2 plan table) | 100% |
-| `generation/client.py` | — (7.1; not in Phase 2 plan table) | 100% |
-| `generation/config.py` | — (7.1; not in Phase 2 plan table) | 100% |
-| `generation/factory.py` | — (7.1; not in Phase 2 plan table) | 100% |
-| `generation/prompts.py` | — (7.2; not in Phase 2 plan table) | 100% |
-| `generation/context.py` | — (7.3; not in Phase 2 plan table) | 100% |
-| `generation/grounding.py` | — (7.4; not in Phase 2 plan table) | 100% |
+| `exceptions.py` | â€” (not in plan table) | 100% |
+| `logging.py` | â€” (not in plan table) | 100% |
+| `metrics.py` | â€” (not in plan table) | 100% |
+| `dlq.py` | â€” (not in plan table) | 100% |
+| `retrieval/base.py` | â€” (6.1; not in Phase 2 plan table) | 100% |
+| `retrieval/chroma.py` | â€” (6.2; not in Phase 2 plan table) | 100% |
+| `retrieval/preprocessing.py` | â€” (6.3; not in Phase 2 plan table) | 100% |
+| `retrieval/evaluation.py` | â€” (6.4; not in Phase 2 plan table) | 100% |
+| `retrieval/factory.py` | â€” (6.5; not in Phase 2 plan table) | 100% |
+| `generation/client.py` | â€” (7.1; not in Phase 2 plan table) | 100% |
+| `generation/config.py` | â€” (7.1; not in Phase 2 plan table) | 100% |
+| `generation/factory.py` | â€” (7.1; not in Phase 2 plan table) | 100% |
+| `generation/prompts.py` | â€” (7.2; not in Phase 2 plan table) | 100% |
+| `generation/context.py` | â€” (7.3; not in Phase 2 plan table) | 100% |
+| `generation/grounding.py` | â€” (7.4; not in Phase 2 plan table) | 100% |
+| `generation/service.py` | - (7.5; not in Phase 2 plan table) | 100% |
 | `vector_store.py` | 95% | 100% |
-| `pipeline.py` | — (2.4.3/2.5.1/2.5.4; not in plan table) | 100% |
-| `config.py` | — (2.5.2; not in plan table) | 100% |
-| `cli.py` | — (2.5.2; not in plan table) | 98% |
+| `pipeline.py` | â€” (2.4.3/2.5.1/2.5.4; not in plan table) | 100% |
+| `config.py` | â€” (2.5.2; not in plan table) | 100% |
+| `cli.py` | â€” (2.5.2; not in plan table) | 98% |
 
-Integration scenarios (8): PDF→chunks→embeddings→ChromaDB; DOCX tables/images;
-50-page PDF streaming; corrupted PDF → `LoadError`+DLQ; duplicate file → idempotent
+Integration scenarios (8): PDFâ†’chunksâ†’embeddingsâ†’ChromaDB; DOCX tables/images;
+50-page PDF streaming; corrupted PDF â†’ `LoadError`+DLQ; duplicate file â†’ idempotent
 upsert; recursive mixed-format directory; config override (`--chunk-size 500`);
 resume after interrupt.
-E2E scenarios (3): full ingest→query→answer with citations; incremental update;
+E2E scenarios (3): full ingestâ†’queryâ†’answer with citations; incremental update;
 metadata filtering.
 
 Test layout: `tests/unit/` (loader, factory, model, service, CLI tests) plus
 `tests/unit/ingestion/chunking/` for the 2.3.x contract and strategies, with
-`tests/integration/`, `tests/e2e/` and binary `tests/fixtures/` still planned —
+`tests/integration/`, `tests/e2e/` and binary `tests/fixtures/` still planned â€”
 generate small fixtures in `tmp_path` instead of committing binaries.
 
 CI/CD gates (from the plan): `pytest tests/unit -x --cov=src/airag/ingestion
@@ -405,25 +406,25 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 | Week | Focus | Deliverable | Status |
 |------|-------|-------------|--------|
-| 1 | Loaders + factory | All 4 loaders working, factory tested | ✅ |
-| 2 | Chunking + metadata | 3 chunkers, full metadata extraction | ✅ (chunkers done; `section` metadata open) |
-| 3 | Embedding + vector store | Batched embedding, idempotent ChromaDB writes | ✅ (services done; retrieval in Phase 6) |
-| 4 | Pipeline + CLI + tests | End-to-end ingest, full test suite green | ✅ (orchestrator, CLI, config, checkpoint done) |
+| 1 | Loaders + factory | All 4 loaders working, factory tested | âœ… |
+| 2 | Chunking + metadata | 3 chunkers, full metadata extraction | âœ… (chunkers done; `section` metadata open) |
+| 3 | Embedding + vector store | Batched embedding, idempotent ChromaDB writes | âœ… (services done; retrieval in Phase 6) |
+| 4 | Pipeline + CLI + tests | End-to-end ingest, full test suite green | âœ… (orchestrator, CLI, config, checkpoint done) |
 
 #### Definition of Done (Phase 2)
 
 - [x] All 4 loaders handle varied test files without crashes
 - [x] Chunking strategies produce correct overlap/size (fixed/sentence/semantic unit tests)
 - [ ] Metadata includes: source, page, section, hash, timestamps (`section` not yet defined)
-- [x] Idempotent: re-ingest same dir → 0 new chunks (orchestration test + live ChromaDB smoke)
-- [x] Resume: interrupt between documents → restart completes (per-document checkpoint, two-run smoke)
+- [x] Idempotent: re-ingest same dir â†’ 0 new chunks (orchestration test + live ChromaDB smoke)
+- [x] Resume: interrupt between documents â†’ restart completes (per-document checkpoint, two-run smoke)
 - [ ] Observability: JSON logs, Prometheus metrics exposed
-- [x] Coverage ≥85% unit (current: 99% ingestion, 100% retrieval/generation/config/prompts/context/grounding, 980 tests)
+- [x] Coverage ?85% unit (current: 99% ingestion, 100% retrieval/generation/config/prompts/context/grounding/service, 1011 tests)
 - [ ] Documentation: `docs/INGESTION.md` with config examples
 
 #### Step 2.3.1 decisions (resolved)
 
-1. `Chunk` lives in `chunking/base.py` — the only output file named by 2.3.1; `models.py` stays the extracted-document model.
+1. `Chunk` lives in `chunking/base.py` â€” the only output file named by 2.3.1; `models.py` stays the extracted-document model.
 2. `Chunker.chunk(document: ExtractedDocument) -> list[Chunk]` so source/page/hash/timestamps propagate.
 3. `ChunkConfig` = frozen/slotted `chunk_size`, `overlap`, `length_unit` (`char`|`token`); invalid values raise `ChunkError`.
 4. `Chunk` = frozen/slotted `text`, `metadata`, `chunk_index`, `start_char`, `end_char`; no new dependencies.
@@ -448,7 +449,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 1. Since 2.4.1's `EmbeddingService` is not implemented, the embedder is injectable; the default lazily loads `SentenceTransformer("all-MiniLM-L6-v2")` on first use (may download weights if not cached). Tests inject deterministic embeddings, so no model download occurs.
 2. Boundary policy: cosine similarity between adjacent sentence embeddings below `threshold` (default `0.75`) starts a new chunk; `chunk_size` is a hard cap and can force an earlier boundary.
-3. `ChunkConfig.overlap` is deliberately ignored here — re-including tail sentences would blur the semantic boundary just detected.
+3. `ChunkConfig.overlap` is deliberately ignored here â€” re-including tail sentences would blur the semantic boundary just detected.
 4. Sentence spans and page/metadata helpers are shared with the sentence chunker; all three strategies emit the identical `Chunk` shape.
 
 #### Step 2.4.1 decisions (resolved)
@@ -460,7 +461,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 #### Step 2.4.2 decisions (resolved)
 
-1. Collection `airag_chunks` by default; ChromaDB client/collection are injectable. Default uses `EphemeralClient()` unless `persist_directory` is given, then `PersistentClient(path=...)` — no server required.
+1. Collection `airag_chunks` by default; ChromaDB client/collection are injectable. Default uses `EphemeralClient()` unless `persist_directory` is given, then `PersistentClient(path=...)` â€” no server required.
 2. Upsert ID is `<document hash>:<chunk_index>` (document hash comes from chunk metadata, auto-computed by `models.py` otherwise). A `chunk_hash` (SHA-256 of chunk text) is stored in metadata: unchanged chunks are skipped, changed text is updated. This covers 2.4.4's idempotency primitive.
 3. Batch writes with per-batch existence lookup; metadata is sanitized for ChromaDB (drop `None`, JSON-stringify nested values), keeping all chunk fields as payload (no filter schema yet).
 4. All store failures use `IngestionError`; `WriteResult` reports `written`/`updated`/`skipped` and the affected IDs.
@@ -468,7 +469,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 #### Step 2.4.3 decisions (resolved)
 
 1. `pipeline.py` hosts the narrow `EmbeddingPipeline`; step 2.5.1's broader `IngestionPipeline` will be added alongside it and call it, avoiding a name collision.
-2. Chunks are grouped by stable document ID (`VectorStoreWriter.document_id`), embedded once per document via `EmbeddingService.embed`, then stored via `VectorStoreWriter.write` — no duplicated batching/caching.
+2. Chunks are grouped by stable document ID (`VectorStoreWriter.document_id`), embedded once per document via `EmbeddingService.embed`, then stored via `VectorStoreWriter.write` â€” no duplicated batching/caching.
 3. `PipelineResult` reports `processed/written/updated/skipped`, `document_ids` and every assigned `chunk_id`; domain errors propagate unchanged.
 
 #### Step 2.5.1 decisions (resolved)
@@ -494,7 +495,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 #### Step 2.6.1 decisions (resolved)
 
-1. `UnsupportedFormatError` stays under `LoadError` — the factory raises it and `DocumentIngestionService` catches it as a load failure; changing that would break existing behaviour.
+1. `UnsupportedFormatError` stays under `LoadError` â€” the factory raises it and `DocumentIngestionService` catches it as a load failure; changing that would break existing behaviour.
 2. Added `VectorStoreError` and `PipelineError` as siblings under `IngestionError`; vector-store and service raises now use them instead of the generic base.
 3. Factory registration errors remain `TypeError`/`ValueError` (programming errors). Chunkers keep raising `ChunkError` for tokenization/embedding failures inside their stage; standalone `EmbeddingService` keeps `EmbeddingError`.
 4. HTTP status mapping is deferred to Phase 8, where endpoint semantics can be decided; no speculative status codes were added.
@@ -531,7 +532,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 1. `ChromaRetriever` accepts an injected embedder plus an optional collection/client; without them it lazily creates a persistent or ephemeral Chroma client. `from_config()` reads `collection_name` / `persist_directory` from `IngestionConfig`.
 2. Chroma's column-wise `query()` response is mapped into `RetrievalResult` via `from_chunk()`; `where` filters are passed straight to Chroma.
-3. Scores are `1 - distance` (cosine similarity when the collection uses cosine distance). With L2 distance the score can be negative, so `score_threshold` means minimum similarity, not a normalized 0–1 value.
+3. Scores are `1 - distance` (cosine similarity when the collection uses cosine distance). With L2 distance the score can be negative, so `score_threshold` means minimum similarity, not a normalized 0â€“1 value.
 4. Embedding failures raise `EmbeddingError`; collection failures raise `VectorStoreError`; invalid arguments raise `ValidationError`. Collection/persist settings come from `IngestionConfig`; retrieval defaults were added in 6.5.
 
 #### Step 6.3 decisions (resolved)
@@ -550,7 +551,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 #### Step 6.5 decisions (resolved)
 
-1. `IngestionConfig` remains the single pipeline configuration shape; retrieval fields were added there instead of a second settings dataclass. `Settings` (environment/`.env`) is the outer default layer and `IngestionConfig.from_settings()` is the only bridge; precedence is env defaults → YAML/JSON config → CLI flags. This resolves the duplicate-settings issue without removing the existing env contract.
+1. `IngestionConfig` remains the single pipeline configuration shape; retrieval fields were added there instead of a second settings dataclass. `Settings` (environment/`.env`) is the outer default layer and `IngestionConfig.from_settings()` is the only bridge; precedence is env defaults â†’ YAML/JSON config â†’ CLI flags. This resolves the duplicate-settings issue without removing the existing env contract.
 2. Added `retrieval_top_k`, `score_threshold`, `max_query_tokens` and `expansion_map`. Collection reuse needs no override: `create_retriever()` reads the existing `collection_name` / `persist_directory` fields used by ingestion.
 3. `src/airag/retrieval/factory.py` exposes `create_retriever(config, ...)` and `create_preprocessor(config)`. The factory injects an `EmbeddingService` lazily unless an embedder/collection/client is supplied, so tests and the future API need no model download.
 4. `ChromaRetriever` now stores config defaults (`default_top_k`, `default_score_threshold`); `retrieve()` uses them when arguments are omitted and still accepts per-call overrides. `from_config()` reads the same fields.
@@ -558,7 +559,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 #### Step 7.1 decisions (resolved)
 
-1. `OllamaConfig` owns client validation (model, URL, sampling, timeout, retries, mode, `keep_alive`). `Settings` remains the outer environment layer and `OllamaConfig.from_settings()` is the only bridge, so precedence is env/`.env` defaults → YAML/JSON config → explicit arguments. A file may use a nested `generation:` section or flat `ollama_*` keys; unknown nested keys fail loudly.
+1. `OllamaConfig` owns client validation (model, URL, sampling, timeout, retries, mode, `keep_alive`). `Settings` remains the outer environment layer and `OllamaConfig.from_settings()` is the only bridge, so precedence is env/`.env` defaults â†’ YAML/JSON config â†’ explicit arguments. A file may use a nested `generation:` section or flat `ollama_*` keys; unknown nested keys fail loudly.
 2. `OllamaClient` wraps `ollama.AsyncClient.chat` behind an injectable callable and sleep function, so tests and later API integration run with no Ollama process, network access or model download. The real HTTP client is created lazily on first use.
 3. Requests are retried with bounded exponential backoff (`retry_backoff` doubled, capped by `max_retry_backoff`). Only connection errors, timeouts and HTTP 5xx/408/429 are retried; 4xx and unusable payloads fail immediately. Streaming retries only until the first chunk, so partial answers are never replayed.
 4. The client exposes `generate`, `chat`, `chat_stream` and `complete` (mode dispatch), returning `GenerationResult` or incremental `StreamChunk` objects. Token counts, model, stop reason and latency are recorded for the future API layer.
@@ -568,7 +569,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 
 1. `generation/prompts.py` centralizes the grounding system prompt, user/context template and refusal string in `PromptTemplates`. The system instruction forbids outside knowledge, names the exact refusal, and requires citations; `Settings.system_prompt` now carries the same default so the environment bridge cannot silently fall back to a non-citing prompt.
 2. Templates are validated eagerly: the user template must contain named `{context}` and `{question}` placeholders exactly as a set, unknown/missing/positional/malformed placeholders raise `ValidationError`, and empty system/user/refusal templates are rejected.
-3. Rendering uses `str.format` only on the template. Retrieved context and questions are inserted afterwards and never re-parsed, so braces and prompt-injection text such as “ignore previous instructions” stay literal.
+3. Rendering uses `str.format` only on the template. Retrieved context and questions are inserted afterwards and never re-parsed, so braces and prompt-injection text such as â€œignore previous instructionsâ€ stay literal.
 4. Citations use one canonical shape: `[source, page]`, or `[source]` when the page is unknown. `Citation`, `format_citation()` and `parse_citations()` validate sources/pages and give later answer validation and the API a single parser; sources containing commas are supported.
 5. `render_user()` rejects empty context so a caller cannot accidentally prompt the model with no grounding. The refusal constant is ready for the 7.4 gate; prompt rendering stays independent of context assembly (7.3) and the client (7.1).
 
@@ -577,32 +578,39 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 1. `generation/context.py` adds `ContextAssembler.assemble(results)` returning an immutable `AssembledContext`. It consumes ranked `RetrievalResult` objects and knows nothing about prompts or the LLM client; `PromptTemplates.render_user(question, assembled.text)` is the only hand-off point.
 2. Deduplication uses both the stable chunk ID and normalized text (whitespace-collapsed, casefolded), keeping the highest-ranked occurrence. Rank order is otherwise preserved, so the model sees the retriever's ranking rather than config order.
 3. Each entry is rendered as its canonical citation line, a newline, then the chunk text. The assembler reuses the 7.2 `Citation` type, so headers match prompt instructions and `parse_citations()` exactly: `[source, page]` when paginated, `[source]` otherwise. A missing source becomes `unknown`, brackets are replaced with parentheses and whitespace/newlines are collapsed so a citation can never break the format; invalid page values are omitted.
-4. The hard token budget defaults to `Settings.max_context_tokens` (`4000`) through `ContextAssembler.from_settings()`, completing the env/`.env` → YAML/JSON → explicit-argument bridge used by the rest of the project. The tokenizer is injectable and `tiktoken`'s `cl100k_base` is loaded lazily, so empty input and unit tests never download or load an encoder.
+4. The hard token budget defaults to `Settings.max_context_tokens` (`4000`) through `ContextAssembler.from_settings()`, completing the env/`.env` â†’ YAML/JSON â†’ explicit-argument bridge used by the rest of the project. The tokenizer is injectable and `tiktoken`'s `cl100k_base` is loaded lazily, so empty input and unit tests never download or load an encoder.
 5. Assembly is greedy in rank order: entries are added while they fit, and the first entry that overflows is truncated to the remaining budget (using `encode`/`decode`) rather than silently dropping the best-ranked chunk; lower-ranked results after that point are counted as dropped. `token_count`, `duplicate_count`, `dropped_count`, `truncated` and `to_dict()` give the 7.4 gate, 7.5 generation service and Stage D API the statistics they need without re-parsing the block.
 
 #### Step 7.4 decisions (resolved)
 
-1. `generation/grounding.py` adds a pure `GroundingGate.evaluate(results, *, context=None)` that returns an immutable `GroundingDecision`. It has no client dependency, so the “zero LLM calls on refusal” requirement is structural rather than a convention. `GroundingReason` names every outcome: `grounded`, `no_results`, `below_threshold`, `empty_context`.
+1. `generation/grounding.py` adds a pure `GroundingGate.evaluate(results, *, context=None)` that returns an immutable `GroundingDecision`. It has no client dependency, so the â€œzero LLM calls on refusalâ€ requirement is structural rather than a convention. `GroundingReason` names every outcome: `grounded`, `no_results`, `below_threshold`, `empty_context`.
 2. The gate refuses on an empty result list or `best_score < threshold` using `max(result.score)` across the ranked results. A score exactly equal to the threshold is grounded; `threshold=None` disables score gating for callers that only want context checks. The default threshold is `0.7`, reusing `Settings.similarity_threshold` through `GroundingGate.from_settings()` so there is no second, divergent knob.
-3. The optional `context` argument accepts the 7.3 `AssembledContext`. When supplied, `context.is_empty` also refuses even if raw results exist, covering whitespace-only chunks and budget-dropped entries; reason precedence is `no_results` → `below_threshold` → `empty_context` → `grounded` so the most fundamental cause is reported.
+3. The optional `context` argument accepts the 7.3 `AssembledContext`. When supplied, `context.is_empty` also refuses even if raw results exist, covering whitespace-only chunks and budget-dropped entries; reason precedence is `no_results` â†’ `below_threshold` â†’ `empty_context` â†’ `grounded` so the most fundamental cause is reported.
 4. Refusals always carry `DEFAULT_REFUSAL_MESSAGE` (overridable via settings `refusal_message` or an explicit argument) and the decision's `to_dict()` exposes `allowed`, `reason`, `refusal`, `best_score`, `result_count` and `threshold` for the future API. The 7.5 service calls `decision.refused` first and returns `decision.refusal` without building a prompt.
 5. Threshold, scores, refusal and result counts are validated eagerly (`ValidationError`), including NaN/inf rejection and the invariant that `allowed` is true exactly when `reason` is `grounded`. `evaluate_grounding()` is a thin convenience wrapper; unit tests inject a fake LLM and assert it is never called on refusal.
 
-#### Next step: Stage C — 7.5 Generation service and streaming
+#### Step 7.5 decisions (resolved)
 
-The service should retrieve, assemble context (7.3), evaluate the gate (7.4), and only then render the prompt and call the 7.1 client. It must return `decision.refusal` on refusal, expose a non-streaming `answer()` path plus streaming `answer_stream()`, attach parsed citations from `parse_citations()`, and map provider failures to the Stage A `GenerationError` hierarchy.
+1. `generation/service.py` adds `GenerationService` as a thin orchestration layer over existing components: `retrieve (6.x) ? assemble (7.3) ? gate (7.4) ? prompt (7.2) ? client (7.1)`. It owns no provider/model resources and accepts injected components for tests and the Stage D API.
+2. `answer()` returns a frozen `GenerationAnswer` containing `question`, `text`, parsed `citations`, the `GroundingDecision`, assembled `context`, retrieval `results`, and the raw `GenerationResult` (or `None` on refusal). `to_dict()` exposes the full provenance for the future `/query` endpoint.
+3. The grounding gate runs before any prompt rendering or LLM call. On refusal (`no_results` / `below_threshold` / `empty_context`) the service returns `decision.refusal` immediately with zero client calls; citations are parsed from the refusal text (normally empty).
+4. `answer_stream()` applies the same gate-first rule: refusals yield exactly one done `StreamChunk` carrying the refusal text and `model=None`, with no prompt/client work. Grounded requests stream `StreamChunk` objects from `OllamaClient.chat_stream()` after building role messages.
+5. Provider failures are not remapped in the service; typed `GenerationError`/`LLM*Error` exceptions from the client propagate unchanged (Stage A hierarchy). Retrieval arguments (`top_k`, `score_threshold`, `where`) and LLM `options` are passed through; when `top_k` is omitted the service does not override the retriever's configured default.
 
-## Complete Development Roadmap (Verified Status → Production Ready)
+#### Next step: Stage D ? 8.1 FastAPI app factory
+
+Stage C is complete. The next work is the Stage D API surface: add `src/airag/api/` with an app factory/settings validation, `/healthz` and `/readyz`, and error-handler wiring for `IngestionError` subclasses before the document/query endpoints (8.2?8.6).
+## Complete Development Roadmap (Verified Status â†’ Production Ready)
 
 ### Status legend
 
-✅ Completed · 🔄 Partially implemented / in progress · 📋 Planned · 🚫 Missing / not defined · ⚠️ Needs improvement
+âœ… Completed Â· ðŸ”„ Partially implemented / in progress Â· ðŸ“‹ Planned Â· ðŸš« Missing / not defined Â· âš ï¸ Needs improvement
 
-### Verified current state (2026-12-05)
+### Verified current state (2026-12-06)
 
-- Last committed snapshot: `b0075d3 feat(generation): add context assembler (step 7.3)`; Phase 7 step 7.4 is implemented in this working tree and ready to commit.
-- Tests: **980 passing**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
-- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**` and `src/airag/generation/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()`, generation via `create_ollama_client()`, and generation now has a typed client, grounded prompt/citation helpers, a deduplicated token-budgeted context assembler and a structural grounding gate ready for the generation service; there is still no API or frontend module.
+- Last committed snapshot: `b0075d3 feat(generation): add context assembler (step 7.3)`; Phase 7 steps 7.4 and 7.5 are implemented in this working tree and ready to commit.
+- Tests: **1011 passing**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
+- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**` and `src/airag/generation/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()`, generation via `create_ollama_client()`, and generation now has a typed client, grounded prompt/citation helpers, a deduplicated token-budgeted context assembler, a structural grounding gate and a streaming/non-streaming generation service ready for the Stage D API; there is still no API or frontend module.
 - `demo/session_1_*.py` are learning scripts with model-free self-tests; they are not production services.
 - `docs/ARCHITECTURE.md`, `DECISIONS.md`, `LEARNING_ROADMAP.md`, `RAG_CONCEPTS.md` contain substantial drafts (1,210 lines total), not placeholders. `docs/DEVELOPMENT_LOG.md` and `docs/API.md` do not exist.
 
@@ -610,29 +618,29 @@ The service should retrieve, assemble context (7.3), evaluate the gate (7.4), an
 
 | Category | Items | Evidence / notes |
 |----------|-------|------------------|
-| ✅ Completed | Phases 0–2 (Phase 2 steps 2.1.1–2.6.4), Phase 6 steps 6.1–6.5 and Phase 7 steps 7.1–7.4 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing, evaluation harness, config-driven retriever factory, a retrying typed Ollama client with config/env wiring, validated grounded prompt/citation templates, a deduplicated token-budgeted context assembler, and a zero-LLM-call grounding gate; all unit-tested |
-| 🔄 Partial | Generation / API / frontend | Stage B is complete and Stage C has its LLM client, prompts, context assembler and grounding gate; the generation service, Stage D API and Stage E frontend are not started |
-| 📋 Planned | Generation service, FastAPI, frontend, advanced RAG, production readiness | Existing README Phases 7–11; generation service/API modules not created yet |
-| 🚫 Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `Dockerfile`, `docker-compose.yml`, `scripts/`, integration/E2E tests | Verified by file listing |
-| ⚠️ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See “Known issues and technical debt” below |
+| ? Completed | Phases 0-2 (Phase 2 steps 2.1.1-2.6.4), Phase 6 steps 6.1-6.5 and Phase 7 steps 7.1-7.5 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing, evaluation harness, config-driven retriever factory, a retrying typed Ollama client with config/env wiring, validated grounded prompt/citation templates, a deduplicated token-budgeted context assembler, a zero-LLM-call grounding gate, and a streaming/non-streaming generation service; all unit-tested |
+| ?? Partial | API / frontend | Stage B and Stage C are complete; the Stage D FastAPI layer and Stage E frontend are not started |
+| ?? Planned | FastAPI, frontend, advanced RAG, production readiness | Existing README Phases 8?11; API/frontend modules not created yet |
+| ðŸš« Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `Dockerfile`, `docker-compose.yml`, `scripts/`, integration/E2E tests | Verified by file listing |
+| âš ï¸ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See â€œKnown issues and technical debtâ€ below |
 
 ### Phase sequence overview
 
 | Stage | Phase | Objective | Depends on | Status |
 |-------|-------|-----------|------------|--------|
-| A | 2.6 | Error handling, observability, failure recovery | Phase 2 ingestion (done) | ✅ Completed |
-| B | 6 | Retrieval service over stored chunks | A (errors/metrics), vector store | ✅ Completed (6.1–6.5) |
-| C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | 🔄 Partial (7.1–7.4 done) |
-| D | 8 | FastAPI REST API exposing ingestion + Q&A | A–C | 📋 |
-| E | 9 | React frontend | D | 📋 |
-| F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | B–D + evaluation harness | 📋 |
-| G | 11 | Production readiness (security, deploy, ops, docs) | A–E | 📋 |
+| A | 2.6 | Error handling, observability, failure recovery | Phase 2 ingestion (done) | âœ… Completed |
+| B | 6 | Retrieval service over stored chunks | A (errors/metrics), vector store | âœ… Completed (6.1â€“6.5) |
+| C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | ? Completed (7.1?7.5) |
+| D | 8 | FastAPI REST API exposing ingestion + Q&A | Aâ€“C | ðŸ“‹ |
+| E | 9 | React frontend | D | ðŸ“‹ |
+| F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | Bâ€“D + evaluation harness | ðŸ“‹ |
+| G | 11 | Production readiness (security, deploy, ops, docs) | Aâ€“E | ðŸ“‹ |
 
 Cross-cutting work (documentation, integration/E2E tests, CI) advances with every stage; it is not deferred to the end.
 
 ---
 
-### Stage A — Phase 2.6: Error handling & observability ✅ **Completed**
+### Stage A â€” Phase 2.6: Error handling & observability âœ… **Completed**
 
 **Objective:** make failures typed, visible and recoverable before adding online query/generation paths.
 
@@ -656,41 +664,41 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 
 ---
 
-### Stage B — Phase 6: Retrieval service ✅ **Completed**
+### Stage B â€” Phase 6: Retrieval service âœ… **Completed**
 
-**Objective:** answer “which stored chunks are relevant to this question?” with measurable quality.
+**Objective:** answer â€œwhich stored chunks are relevant to this question?â€ with measurable quality.
 
-**Scope:** `src/airag/retrieval/` — protocol, Chroma implementation, query preprocessing, evaluation and config wiring.
+**Scope:** `src/airag/retrieval/` â€” protocol, Chroma implementation, query preprocessing, evaluation and config wiring.
 
 **Implementation tasks**
-- [x] 6.1 `Retriever` protocol and `RetrievalResult` (chunk text, score, source/page/section metadata) — `src/airag/retrieval/base.py`, 100% coverage.
-- [x] 6.2 `ChromaRetriever`: query embedding via `EmbeddingService`, top-k, `score_threshold`, metadata filters (`source`, `format`, `page`), collection/persist path from config — `src/airag/retrieval/chroma.py`, 100% coverage.
-- [x] 6.3 Query preprocessing: whitespace normalization, optional expansion; length guard against embedding model token limit — `src/airag/retrieval/preprocessing.py`, wired into `ChromaRetriever`, 100% coverage.
-- [x] 6.4 Retrieval evaluation harness: recall@k / precision@k / MRR on a small labelled query set committed as `tests/fixtures/queries.jsonl`, with a deterministic `FixtureRetriever`, JSON/human report CLI and optional baseline regression — `src/airag/retrieval/evaluation.py`, 100% coverage.
-- [x] 6.5 Config wiring: `retrieval_top_k`, `score_threshold`, `max_query_tokens` and `expansion_map` on `IngestionConfig`, an env→config bridge (`from_settings`), `create_retriever()` / `create_preprocessor()` factories, configured retriever defaults and evaluation `--config` defaults — `src/airag/retrieval/factory.py`, 100% coverage.
+- [x] 6.1 `Retriever` protocol and `RetrievalResult` (chunk text, score, source/page/section metadata) â€” `src/airag/retrieval/base.py`, 100% coverage.
+- [x] 6.2 `ChromaRetriever`: query embedding via `EmbeddingService`, top-k, `score_threshold`, metadata filters (`source`, `format`, `page`), collection/persist path from config â€” `src/airag/retrieval/chroma.py`, 100% coverage.
+- [x] 6.3 Query preprocessing: whitespace normalization, optional expansion; length guard against embedding model token limit â€” `src/airag/retrieval/preprocessing.py`, wired into `ChromaRetriever`, 100% coverage.
+- [x] 6.4 Retrieval evaluation harness: recall@k / precision@k / MRR on a small labelled query set committed as `tests/fixtures/queries.jsonl`, with a deterministic `FixtureRetriever`, JSON/human report CLI and optional baseline regression â€” `src/airag/retrieval/evaluation.py`, 100% coverage.
+- [x] 6.5 Config wiring: `retrieval_top_k`, `score_threshold`, `max_query_tokens` and `expansion_map` on `IngestionConfig`, an envâ†’config bridge (`from_settings`), `create_retriever()` / `create_preprocessor()` factories, configured retriever defaults and evaluation `--config` defaults â€” `src/airag/retrieval/factory.py`, 100% coverage.
 
 **Dependencies:** Stage A metrics/errors; vector store and embedding service (done). Unblocks Stage C and the API query endpoint.
 
 **Deliverables:** `retrieval/base.py`, `chroma.py`, `preprocessing.py`, `evaluation.py`, `factory.py`, `tests/unit/test_retrieval*.py`, `tests/fixtures/queries.jsonl`.
 
-**Acceptance criteria:** given an ingested corpus, a known query returns the expected chunk in top-k; metadata filters reduce results correctly; evaluation command prints recall@k and MRR; no results → empty list, not an exception; config-provided top-k/threshold reach the retriever without call-site duplication.
+**Acceptance criteria:** given an ingested corpus, a known query returns the expected chunk in top-k; metadata filters reduce results correctly; evaluation command prints recall@k and MRR; no results â†’ empty list, not an exception; config-provided top-k/threshold reach the retriever without call-site duplication.
 
 **Testing:** unit with a fake collection; integration with real ChromaDB ephemeral and injected embeddings; quality regression test on the labelled fixture set; config layering/factory/evaluation-default tests with no model download.
 
 ---
 
-### Stage C — Phase 7: LLM integration & generation 🔄 **In progress**
+### Stage C ? Phase 7: LLM integration & generation ? **Completed**
 
 **Objective:** produce grounded answers with citations, or explicitly refuse when context is insufficient.
 
-**Scope:** `src/airag/generation/` — Ollama client, prompts, context assembly, grounding gate, streaming.
+**Scope:** `src/airag/generation/` ? Ollama client, prompts, context assembly, grounding gate, streaming service.
 
 **Implementation tasks**
-- [x] 7.1 `OllamaClient`: async wrapper over `ollama`/`httpx` with config model/options/timeouts, bounded retries with backoff, generate/chat/stream/complete, typed errors — `src/airag/generation/{config,client,factory}.py`, 100% coverage.
-- [x] 7.2 Prompt templates: validated grounding system prompt, user/context template, refusal string, citation formatting/parsing (`[source, page]`) and prompt-injection-safe rendering — `src/airag/generation/prompts.py`, 100% coverage.
-- [x] 7.3 Context assembler: top-k retrieval results → deduplicated, token-budgeted, citation-ready context block with injectable/lazy tokenizer and assembly stats — `src/airag/generation/context.py`, 100% coverage.
-- [x] 7.4 Grounding gate: no results, `best_score < threshold` or empty assembled context → `DEFAULT_REFUSAL_MESSAGE` with zero LLM calls; immutable decision with reason/score/count stats and settings bridge — `src/airag/generation/grounding.py`, 100% coverage.
-- [ ] 7.5 Streaming API and non-streaming path; map provider errors to Stage A exception hierarchy.
+- [x] 7.1 `OllamaClient`: async wrapper over `ollama`/`httpx` with config model/options/timeouts, bounded retries with backoff, generate/chat/stream/complete, typed errors ? `src/airag/generation/{config,client,factory}.py`, 100% coverage.
+- [x] 7.2 Prompt templates: validated grounding system prompt, user/context template, refusal string, citation formatting/parsing (`[source, page]`) and prompt-injection-safe rendering ? `src/airag/generation/prompts.py`, 100% coverage.
+- [x] 7.3 Context assembler: top-k retrieval results ? deduplicated, token-budgeted, citation-ready context block with injectable/lazy tokenizer and assembly stats ? `src/airag/generation/context.py`, 100% coverage.
+- [x] 7.4 Grounding gate: no results, `best_score < threshold` or empty assembled context ? `DEFAULT_REFUSAL_MESSAGE` with zero LLM calls; immutable decision with reason/score/count stats and settings bridge ? `src/airag/generation/grounding.py`, 100% coverage.
+- [x] 7.5 Generation service: `retrieve -> assemble -> gate -> prompt -> client` orchestration with `answer()` and `answer_stream()`; refusals return/yield without LLM calls; parsed citations and provenance in `GenerationAnswer`; provider failures propagate as typed `GenerationError` ? `src/airag/generation/service.py`, 100% coverage.
 
 **Dependencies:** Stage B retriever, Ollama installed locally for manual checks; tests use a fake client.
 
@@ -698,15 +706,14 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 
 **Acceptance criteria:** answer text contains at least one valid citation when context is sufficient; insufficient context returns the refusal string and makes zero LLM calls; streaming yields incremental chunks; provider failure raises a typed error.
 
-**Testing:** unit with fake client; prompt-injection and context dedupe/budget tests; optional manual smoke with `llama3.2:3b`.
-
+**Testing:** unit with fake client/retriever; prompt-injection and context dedupe/budget tests; refusal and streaming tests assert zero LLM calls; optional manual smoke with `llama3.2:3b`.
 ---
 
-### Stage D — Phase 8: FastAPI RAG API 📋
+### Stage D â€” Phase 8: FastAPI RAG API ðŸ“‹
 
 **Objective:** expose ingestion and Q&A over HTTP with validated contracts and OpenAPI docs.
 
-**Scope:** `src/airag/api/` — app factory, routers, schemas, error handlers, background ingest.
+**Scope:** `src/airag/api/` â€” app factory, routers, schemas, error handlers, background ingest.
 
 **Implementation tasks**
 - [ ] 8.1 App factory + `Settings` validation; health (`/healthz`) and readiness (`/readyz`) endpoints.
@@ -716,15 +723,15 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 - [ ] 8.5 Error handlers mapping `IngestionError` subclasses to HTTP 400/404/409/422/503; correlation IDs from Stage A in response headers.
 - [ ] 8.6 Integration tests with `httpx.ASGITransport`; OpenAPI/Swagger at `/docs`.
 
-**Dependencies:** Stages A–C; Pydantic/FastAPI already installed. Blocks frontend and production deployment.
+**Dependencies:** Stages Aâ€“C; Pydantic/FastAPI already installed. Blocks frontend and production deployment.
 
 **Deliverables:** `api/main.py`, `api/routers/`, `api/schemas.py`, `tests/integration/test_api.py`.
 
-**Acceptance criteria:** upload→query→answer-with-citations works end-to-end without model download in tests; invalid file returns 422; `/docs` renders; CI runs integration tests.
+**Acceptance criteria:** uploadâ†’queryâ†’answer-with-citations works end-to-end without model download in tests; invalid file returns 422; `/docs` renders; CI runs integration tests.
 
 ---
 
-### Stage E — Phase 9: Frontend 📋
+### Stage E â€” Phase 9: Frontend ðŸ“‹
 
 **Objective:** usable browser UI for document management and grounded chat.
 
@@ -743,7 +750,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 
 ---
 
-### Stage F — Phase 10: Advanced RAG 📋
+### Stage F â€” Phase 10: Advanced RAG ðŸ“‹
 
 **Objective:** improve retrieval quality with measurable A/B comparisons, not by default complexity.
 
@@ -756,11 +763,11 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 - [ ] 10.4 Parent-child chunking strategy implementing the same `Chunker` protocol.
 - [ ] 10.5 Evaluation report comparing baseline vs. each strategy on the Stage B labelled set.
 
-**Dependencies:** Stages B–D + evaluation harness. Acceptance: each strategy shows a measured gain or is disabled with rationale; no regression in baseline tests.
+**Dependencies:** Stages Bâ€“D + evaluation harness. Acceptance: each strategy shows a measured gain or is disabled with rationale; no regression in baseline tests.
 
 ---
 
-### Stage G — Phase 11: Production readiness 📋
+### Stage G â€” Phase 11: Production readiness ðŸ“‹
 
 **Objective:** make the application deployable, observable, secure and recoverable.
 
@@ -788,38 +795,39 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 - [ ] JSON logs with correlation IDs from Stage A; metrics endpoint exposes files/chunks/latency.
 - [ ] Retries/backoff on Ollama and embedding calls; failures land in DLQ with replay path.
 - [ ] ChromaDB data and checkpoint files have documented backup + tested restore.
-- [ ] Integration, E2E and security tests pass in CI; unit coverage gate ≥85%.
+- [ ] Integration, E2E and security tests pass in CI; unit coverage gate â‰¥85%.
 - [ ] p95 query latency and ingestion throughput targets measured and documented.
 - [ ] Deployment, operations and rollback runbooks exist; `LICENSE` and CHANGELOG present.
 
 ### Development sequence and next action
 
-1. **Done → Stage A / 2.6.1:** finalized `exceptions.py` (no `TODO(2.6.1)`), added `VectorStoreError`/`PipelineError`, kept existing error behaviour, with tests and README updated.
-2. **Done → 2.6.2 structured logging:** added `logging.py`, CLI `--log-level`, correlation IDs and redaction; 12 new tests.
-3. **Done → 2.6.3 metrics:** added `metrics.py`, instrumented both pipelines and CLI output; 13 new tests.
-4. **Done → 2.6.4 DLQ:** added `dlq.py`, pipeline failure recording, `retry_dlq()` and CLI flags; 18 new tests.
-5. **Done → Stage B / 6.1:** added `src/airag/retrieval/base.py` with `RetrievalResult`, `Retriever` protocol and validation helpers; 35 new tests.
-6. **Done → 6.2 `ChromaRetriever`:** added `retrieval/chroma.py` with injected/lazy Chroma, threshold/filters and result mapping; 24 new tests.
-7. **Done → 6.3 query preprocessing:** added `retrieval/preprocessing.py` with whitespace/case/expansion/token-limit controls and wired it into `ChromaRetriever`; 25 new tests.
-8. **Done → 6.4 evaluation harness:** added `retrieval/evaluation.py`, `tests/fixtures/queries.jsonl`, metrics/CLI/baseline checks; 35 new tests.
-9. **Done → 6.5 config wiring:** added retrieval fields to `IngestionConfig`, `from_settings()` layering, `retrieval/factory.py`, configurable `ChromaRetriever` defaults and evaluation `--config`; 34 new tests (599 total).
-10. **Done → Stage C / 7.1 Ollama client:** added `generation/config.py`, `client.py` and `factory.py` with env/YAML layering, bounded retry/backoff, generate/chat/stream/mode dispatch, typed errors and lazy provider injection; 160 new tests (759 total).
-11. **Done → Stage C / 7.2 prompt templates:** added `generation/prompts.py` with grounded system/user/refusal templates, placeholder validation, citation formatting/parsing and injection-safe rendering; 76 new tests (835 total).
-12. **Done → Stage C / 7.3 context assembler:** added `generation/context.py` with chunk/text deduplication, rank preservation, canonical citation headers, token-budgeted greedy packing with truncation, lazy/injectable tokenizer and assembly statistics; 66 new tests (901 total).
-13. **Done → Stage C / 7.4 grounding gate:** added `generation/grounding.py` with a pure, immutable decision (`no_results` / `below_threshold` / `empty_context` / `grounded`), best-score threshold from `Settings.similarity_threshold`, optional 7.3 context check, refusal constant and structural zero-LLM-call guarantee; 79 new tests (980 total).
-14. **Now → 7.5 generation service** (retrieve → assemble → gate → prompt → client; non-streaming + streaming), then the Stage D API → Stage E frontend.
+1. **Done â†’ Stage A / 2.6.1:** finalized `exceptions.py` (no `TODO(2.6.1)`), added `VectorStoreError`/`PipelineError`, kept existing error behaviour, with tests and README updated.
+2. **Done â†’ 2.6.2 structured logging:** added `logging.py`, CLI `--log-level`, correlation IDs and redaction; 12 new tests.
+3. **Done â†’ 2.6.3 metrics:** added `metrics.py`, instrumented both pipelines and CLI output; 13 new tests.
+4. **Done â†’ 2.6.4 DLQ:** added `dlq.py`, pipeline failure recording, `retry_dlq()` and CLI flags; 18 new tests.
+5. **Done â†’ Stage B / 6.1:** added `src/airag/retrieval/base.py` with `RetrievalResult`, `Retriever` protocol and validation helpers; 35 new tests.
+6. **Done â†’ 6.2 `ChromaRetriever`:** added `retrieval/chroma.py` with injected/lazy Chroma, threshold/filters and result mapping; 24 new tests.
+7. **Done â†’ 6.3 query preprocessing:** added `retrieval/preprocessing.py` with whitespace/case/expansion/token-limit controls and wired it into `ChromaRetriever`; 25 new tests.
+8. **Done â†’ 6.4 evaluation harness:** added `retrieval/evaluation.py`, `tests/fixtures/queries.jsonl`, metrics/CLI/baseline checks; 35 new tests.
+9. **Done â†’ 6.5 config wiring:** added retrieval fields to `IngestionConfig`, `from_settings()` layering, `retrieval/factory.py`, configurable `ChromaRetriever` defaults and evaluation `--config`; 34 new tests (599 total).
+10. **Done â†’ Stage C / 7.1 Ollama client:** added `generation/config.py`, `client.py` and `factory.py` with env/YAML layering, bounded retry/backoff, generate/chat/stream/mode dispatch, typed errors and lazy provider injection; 160 new tests (759 total).
+11. **Done â†’ Stage C / 7.2 prompt templates:** added `generation/prompts.py` with grounded system/user/refusal templates, placeholder validation, citation formatting/parsing and injection-safe rendering; 76 new tests (835 total).
+12. **Done â†’ Stage C / 7.3 context assembler:** added `generation/context.py` with chunk/text deduplication, rank preservation, canonical citation headers, token-budgeted greedy packing with truncation, lazy/injectable tokenizer and assembly statistics; 66 new tests (901 total).
+13. **Done -> Stage C / 7.4 grounding gate:** added `generation/grounding.py` with a pure, immutable decision (`no_results` / `below_threshold` / `empty_context` / `grounded`), best-score threshold from `Settings.similarity_threshold`, optional 7.3 context check, refusal constant and structural zero-LLM-call guarantee; 79 new tests (980 total).
+14. **Done -> Stage C / 7.5 generation service:** added `generation/service.py` with `GenerationAnswer` + `GenerationService` (`retrieve -> assemble -> gate -> prompt -> client`), non-streaming `answer()` and streaming `answer_stream()`, gate-first refusal with zero LLM calls, citation/provenance packaging and typed-error passthrough; 31 new tests (1011 total).
+15. **Now -> Stage D / 8.1 FastAPI app factory** (`src/airag/api/` app + settings validation + `/healthz`/`/readyz` + `IngestionError` handlers), then 8.2-8.6 endpoints and Stage E frontend.
 14. Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
 ### Known issues, risks and technical debt
 
-- ⚠️ Whole-tree `ruff check src/airag/ingestion tests/unit` still reports pre-existing debt (duplicate test names in `test_pdf.py`, trailing-newline warnings, one `B904`); scoped gates pass.
-- ⚠️ `section` metadata is undefined for non-markdown formats — DoD item deliberately unchecked.
-- ✅ Settings layering is resolved for pipelines and generation: env `Settings` → `IngestionConfig.from_settings()` / `OllamaConfig.from_settings()` / `PromptTemplates.from_settings()` / `ContextAssembler.from_settings()` → YAML/JSON config → explicit arguments/CLI flags. Keep future API settings on the same bridge rather than reading env directly.
-- ⚠️ The default `SentenceTransformer` embedder loads model weights lazily and may download them on first real use; no offline strategy is defined yet.
-- ⚠️ Section 2.3.3 deviates from the plan by using a regex splitter instead of spaCy/NLTK (documented in decisions).
-- 🚫 Missing: `LICENSE`, `.github/` CI, `docs/DEVELOPMENT_LOG.md`, `docs/API.md`, `docs/INGESTION.md`, integration/E2E tests, Docker files.
-- ⚠️ `src/airag/core/` is empty; `pyproject.toml.bak` and `demo/output/**` generated databases should be reviewed for removal/gitignore.
-- 📋 Open decisions needing clarification: retrieval/generation library choices, frontend stack confirmation, authentication model, deployment target, and whether to keep the learning-journey phase numbering or renumber around the implementation plan.
+- âš ï¸ Whole-tree `ruff check src/airag/ingestion tests/unit` still reports pre-existing debt (duplicate test names in `test_pdf.py`, trailing-newline warnings, one `B904`); scoped gates pass.
+- âš ï¸ `section` metadata is undefined for non-markdown formats â€” DoD item deliberately unchecked.
+- âœ… Settings layering is resolved for pipelines and generation: env `Settings` â†’ `IngestionConfig.from_settings()` / `OllamaConfig.from_settings()` / `PromptTemplates.from_settings()` / `ContextAssembler.from_settings()` â†’ YAML/JSON config â†’ explicit arguments/CLI flags. Keep future API settings on the same bridge rather than reading env directly.
+- âš ï¸ The default `SentenceTransformer` embedder loads model weights lazily and may download them on first real use; no offline strategy is defined yet.
+- âš ï¸ Section 2.3.3 deviates from the plan by using a regex splitter instead of spaCy/NLTK (documented in decisions).
+- ðŸš« Missing: `LICENSE`, `.github/` CI, `docs/DEVELOPMENT_LOG.md`, `docs/API.md`, `docs/INGESTION.md`, integration/E2E tests, Docker files.
+- âš ï¸ `src/airag/core/` is empty; `pyproject.toml.bak` and `demo/output/**` generated databases should be reviewed for removal/gitignore.
+- ðŸ“‹ Open decisions needing clarification: retrieval/generation library choices, frontend stack confirmation, authentication model, deployment target, and whether to keep the learning-journey phase numbering or renumber around the implementation plan.
 
 ---
 
@@ -827,58 +835,59 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 
 ```
 airag/
-├── .github/                    # GitHub workflows, templates (future)
-├── .kilo/                      # Kilo configuration
-├── config/                     # Ingestion config sample (ingestion.yaml)
-├── docs/                       # Documentation drafts
-│   ├── ARCHITECTURE.md         # System architecture details (draft)
-│   ├── LEARNING_ROADMAP.md     # Phase-by-phase learning guide (draft)
-│   ├── RAG_CONCEPTS.md         # Core RAG theory explanations (draft)
-│   ├── DECISIONS.md            # Architectural decision records (ADRs)
-│   ├── DEVELOPMENT_LOG.md      # (planned)
-│   └── API.md                  # (planned, Phase 8)
-├── src/                        # Application source code
-│   ├── airag/
-│   │   ├── __init__.py         # Package init, exports settings
-│   │   ├── config.py           # Pydantic Settings (loads .env, validates)
-│   │   ├── retrieval/          # Phase 6 retrieval
-│   │   │   ├── __init__.py     # Public retrieval API re-exports
-│   │   │   ├── base.py         # Retriever protocol + RetrievalResult (6.1)
-│   │   │   ├── chroma.py       # ChromaDB retriever (6.2)
-│   │   │   ├── preprocessing.py # Query normalization/expansion/limit (6.3)
-│   │   │   ├── evaluation.py   # recall/precision/MRR + CLI (6.4)
-│   │   │   └── factory.py      # create_retriever/create_preprocessor (6.5)
-│   │   ├── generation/         # Phase 7 LLM generation
-│   │   │   ├── __init__.py     # Public generation API re-exports
-│   │   │   ├── config.py       # OllamaConfig + env/file layering (7.1)
-│   │   │   ├── client.py       # Async retrying OllamaClient (7.1)
-│   │   │   ├── context.py      # Deduped token-budgeted context (7.3)
-│   │   │   ├── factory.py      # create_ollama_client (7.1)
-│   │   │   ├── grounding.py    # Zero-LLM-call grounding gate (7.4)
-│   │   │   └── prompts.py      # Grounded templates + citations (7.2)
-│   │   └── ingestion/          # Phase 2 document ingestion
-│   │       ├── __init__.py     # Public ingestion API re-exports
-│   │       ├── cli.py          # CLI: extensions / directory / files / ingest
-│   │       ├── chunking/       # base.py, fixed.py, sentence.py, semantic.py
-│   │       ├── config.py       # YAML/JSON IngestionConfig (2.5.2)
-│   │       ├── embedding.py    # Batch/cache/retry embedding service (2.4.1)
-│   │       ├── exceptions.py   # LoadError, UnsupportedFormatError, etc.
-│   │       ├── factory.py      # Extension → loader registry
-│   │       ├── models.py       # ExtractedDocument, LoadResult, IngestionResult
-│   │       ├── pipeline.py     # EmbeddingPipeline + IngestionPipeline
-│   │       ├── service.py      # Directory traversal + deduplication
-│   │       ├── vector_store.py # Batched idempotent ChromaDB upserts (2.4.2)
-│   │       └── loaders/        # base.py, pdf.py, docx.py, markdown.py, text.py
-├── tests/                      # Test suite (repository root, not src/tests)
-│   ├── unit/                   # 980 unit tests
-│   ├── integration/            # (planned)
-│   └── fixtures/               # queries.jsonl labelled retrieval cases
-├── .env.example                # Environment template
-├── .gitignore                  # Updated with ML/artifact patterns
-├── pyproject.toml              # Project config, dependencies, tooling
-├── requirements.txt            # Pinned dependencies (actual installed versions)
-├── README.md                   # This file
-└── LICENSE                     # MIT License (to be added)
+â”œâ”€â”€ .github/                    # GitHub workflows, templates (future)
+â”œâ”€â”€ .kilo/                      # Kilo configuration
+â”œâ”€â”€ config/                     # Ingestion config sample (ingestion.yaml)
+â”œâ”€â”€ docs/                       # Documentation drafts
+â”‚   â”œâ”€â”€ ARCHITECTURE.md         # System architecture details (draft)
+â”‚   â”œâ”€â”€ LEARNING_ROADMAP.md     # Phase-by-phase learning guide (draft)
+â”‚   â”œâ”€â”€ RAG_CONCEPTS.md         # Core RAG theory explanations (draft)
+â”‚   â”œâ”€â”€ DECISIONS.md            # Architectural decision records (ADRs)
+â”‚   â”œâ”€â”€ DEVELOPMENT_LOG.md      # (planned)
+â”‚   â””â”€â”€ API.md                  # (planned, Phase 8)
+â”œâ”€â”€ src/                        # Application source code
+â”‚   â”œâ”€â”€ airag/
+â”‚   â”‚   â”œâ”€â”€ __init__.py         # Package init, exports settings
+â”‚   â”‚   â”œâ”€â”€ config.py           # Pydantic Settings (loads .env, validates)
+â”‚   â”‚   â”œâ”€â”€ retrieval/          # Phase 6 retrieval
+â”‚   â”‚   â”‚   â”œâ”€â”€ __init__.py     # Public retrieval API re-exports
+â”‚   â”‚   â”‚   â”œâ”€â”€ base.py         # Retriever protocol + RetrievalResult (6.1)
+â”‚   â”‚   â”‚   â”œâ”€â”€ chroma.py       # ChromaDB retriever (6.2)
+â”‚   â”‚   â”‚   â”œâ”€â”€ preprocessing.py # Query normalization/expansion/limit (6.3)
+â”‚   â”‚   â”‚   â”œâ”€â”€ evaluation.py   # recall/precision/MRR + CLI (6.4)
+â”‚   â”‚   â”‚   â””â”€â”€ factory.py      # create_retriever/create_preprocessor (6.5)
+?   ?   ??? generation/         # Phase 7 LLM generation
+?   ?   ?   ??? __init__.py     # Public generation API re-exports
+?   ?   ?   ??? config.py       # OllamaConfig + env/file layering (7.1)
+?   ?   ?   ??? client.py       # Async retrying OllamaClient (7.1)
+?   ?   ?   ??? context.py      # Deduped token-budgeted context (7.3)
+?   ?   ?   ??? factory.py      # create_ollama_client (7.1)
+?   ?   ?   ??? grounding.py    # Zero-LLM-call grounding gate (7.4)
+?   ?   ?   ??? prompts.py      # Grounded templates + citations (7.2)
+?   ?   ?   ??? service.py      # Grounded answer/stream orchestration (7.5)
+â”‚   â”‚   â””â”€â”€ ingestion/          # Phase 2 document ingestion
+â”‚   â”‚       â”œâ”€â”€ __init__.py     # Public ingestion API re-exports
+â”‚   â”‚       â”œâ”€â”€ cli.py          # CLI: extensions / directory / files / ingest
+â”‚   â”‚       â”œâ”€â”€ chunking/       # base.py, fixed.py, sentence.py, semantic.py
+â”‚   â”‚       â”œâ”€â”€ config.py       # YAML/JSON IngestionConfig (2.5.2)
+â”‚   â”‚       â”œâ”€â”€ embedding.py    # Batch/cache/retry embedding service (2.4.1)
+â”‚   â”‚       â”œâ”€â”€ exceptions.py   # LoadError, UnsupportedFormatError, etc.
+â”‚   â”‚       â”œâ”€â”€ factory.py      # Extension â†’ loader registry
+â”‚   â”‚       â”œâ”€â”€ models.py       # ExtractedDocument, LoadResult, IngestionResult
+â”‚   â”‚       â”œâ”€â”€ pipeline.py     # EmbeddingPipeline + IngestionPipeline
+â”‚   â”‚       â”œâ”€â”€ service.py      # Directory traversal + deduplication
+â”‚   â”‚       â”œâ”€â”€ vector_store.py # Batched idempotent ChromaDB upserts (2.4.2)
+â”‚   â”‚       â””â”€â”€ loaders/        # base.py, pdf.py, docx.py, markdown.py, text.py
+â”œâ”€â”€ tests/                      # Test suite (repository root, not src/tests)
+â”‚   â”œâ”€â”€ unit/                   # 1011 unit tests
+â”‚   â”œâ”€â”€ integration/            # (planned)
+â”‚   â””â”€â”€ fixtures/               # queries.jsonl labelled retrieval cases
+â”œâ”€â”€ .env.example                # Environment template
+â”œâ”€â”€ .gitignore                  # Updated with ML/artifact patterns
+â”œâ”€â”€ pyproject.toml              # Project config, dependencies, tooling
+â”œâ”€â”€ requirements.txt            # Pinned dependencies (actual installed versions)
+â”œâ”€â”€ README.md                   # This file
+â””â”€â”€ LICENSE                     # MIT License (to be added)
 ```
 
 > **Not yet created:** `docker/`, `scripts/`, `docker-compose.yml`, `Dockerfile`, `LICENSE`, `.github/workflows/`, `docs/DEVELOPMENT_LOG.md`, `docs/API.md`. `docs/` now exists with four drafts. `src/airag/core/` exists but is empty.
@@ -890,7 +899,7 @@ airag/
 ### Prerequisites
 - Python 3.10+ (tested on 3.15.2)
 - Git
-- (Optional) Docker & Docker Compose — for Phase 11+
+- (Optional) Docker & Docker Compose â€” for Phase 11+
 - (For local LLM) [Ollama](https://ollama.ai) installed
 
 ### Quick Start (Verified)
@@ -915,7 +924,7 @@ cp .env.example .env
 python -c "
 import fastapi, uvicorn, pydantic, chromadb, sentence_transformers
 import torch, transformers, ollama, httpx, fitz, docx, markdown
-print('✅ All core packages import successfully')
+print('âœ… All core packages import successfully')
 "
 ```
 
@@ -929,7 +938,7 @@ content hashes.
 # List supported extensions
 PYTHONPATH=src ./.venv/Scripts/python.exe -m src.airag.ingestion.cli extensions
 
-# Full pipeline: load → chunk → embed → store, using config/ingestion.yaml
+# Full pipeline: load â†’ chunk â†’ embed â†’ store, using config/ingestion.yaml
 PYTHONPATH=src ./.venv/Scripts/python.exe -m src.airag.ingestion.cli \
   ingest path/to/docs --config config/ingestion.yaml -o results.json
 
@@ -1014,9 +1023,9 @@ histograms). It exits 0 only when at least one file succeeded or was resumed and
 | [RAG_CONCEPTS.md](docs/RAG_CONCEPTS.md) | Deep-dive into RAG theory and components | Substantial draft |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, data flows, component diagrams | Substantial draft; needs update for implemented ingestion stack |
 | [DECISIONS.md](docs/DECISIONS.md) | Architectural Decision Records (ADRs) | Several ADRs recorded; extend with later decisions |
-| DEVELOPMENT_LOG.md | Daily progress, blockers, solutions | 🚫 Not created |
-| API.md | API documentation | 🚫 Not created (Phase 8) |
-| INGESTION.md | Ingestion config and CLI guide | 🚫 Not created (Phase 11 docs task) |
+| DEVELOPMENT_LOG.md | Daily progress, blockers, solutions | ðŸš« Not created |
+| API.md | API documentation | ðŸš« Not created (Phase 8) |
+| INGESTION.md | Ingestion config and CLI guide | ðŸš« Not created (Phase 11 docs task) |
 
 ### Recommended External Resources
 - **Books:** *Building LLMs for Production* (Huyen), *Natural Language Processing with Transformers* (Tunstall et al.)
@@ -1032,7 +1041,7 @@ histograms). It exits 0 only when at least one file succeeded or was resumed and
 |-------|-------|-------|
 | Unit | Individual functions/classes | `pytest`, `pytest-mock` |
 | Integration | Service interactions, API endpoints | `pytest`, `httpx` |
-| E2E | Full pipeline (ingestion → answer) | `pytest`, test fixtures |
+| E2E | Full pipeline (ingestion â†’ answer) | `pytest`, test fixtures |
 
 ### Running Tests (Verified)
 From the repository root with the project virtual environment:
@@ -1050,7 +1059,7 @@ PYTHONPATH=src ./.venv/Scripts/python.exe -m pytest tests/unit -q \
   --cov=src.airag.retrieval --cov=src.airag.ingestion.config \
   --cov-report=term-missing
 
-# Generation coverage (steps 7.1-7.4 targets: 100%)
+# Generation coverage (steps 7.1-7.5 targets: 100%)
 PYTHONPATH=src ./.venv/Scripts/python.exe -m pytest tests/unit -q \
   --cov=src.airag.generation --cov=src.airag.ingestion.config \
   --cov=src.airag.ingestion.exceptions --cov-report=term-missing
@@ -1109,7 +1118,7 @@ This is a personal learning project, but suggestions are welcome via GitHub Issu
 
 ## License
 
-MIT License – see [LICENSE](LICENSE) for details.
+MIT License â€“ see [LICENSE](LICENSE) for details.
 
 ---
 
@@ -1124,19 +1133,19 @@ Built as a structured learning journey. Special thanks to the open-source commun
 
 | Deliverable | Status |
 |-------------|--------|
-| Git repository with remote | ✅ |
-| Python 3.15 virtual environment | ✅ |
-| pyproject.toml (build config, deps, tooling) | ✅ |
-| requirements.txt (pinned actual versions) | ✅ |
-| .gitignore (comprehensive) | ✅ |
-| .env.example (all config options) | ✅ |
-| src/airag/ package scaffold | ✅ |
-| config.py (Pydantic Settings) | ✅ |
-| __init__.py (exports settings) | ✅ |
-| core/ directory (empty scaffold; decide remove or use) | ⚠️ |
-| tests/ directory (ready for test suite) | ✅ |
-| All 70+ dependencies installed & verified | ✅ |
-| README.md updated with actual status | ✅ |
+| Git repository with remote | âœ… |
+| Python 3.15 virtual environment | âœ… |
+| pyproject.toml (build config, deps, tooling) | âœ… |
+| requirements.txt (pinned actual versions) | âœ… |
+| .gitignore (comprehensive) | âœ… |
+| .env.example (all config options) | âœ… |
+| src/airag/ package scaffold | âœ… |
+| config.py (Pydantic Settings) | âœ… |
+| __init__.py (exports settings) | âœ… |
+| core/ directory (empty scaffold; decide remove or use) | âš ï¸ |
+| tests/ directory (ready for test suite) | âœ… |
+| All 70+ dependencies installed & verified | âœ… |
+| README.md updated with actual status | âœ… |
 
 ---
 
@@ -1144,61 +1153,61 @@ Built as a structured learning journey. Special thanks to the open-source commun
 
 | Deliverable | Status |
 |-------------|--------|
-| Session 1.1: Tokens & Tokenizers | ✅ |
-| Session 1.2: Embeddings & Vector Space | ✅ |
-| Session 1.3: Semantic vs Keyword Search | ✅ |
-| Session 1.4: Vector Databases & ANN | ✅ |
-| Session 1.5: Complete RAG Pipeline | ✅ |
-| All demo scripts (`demo/session_1_*.py`) | ✅ |
-| Guides (`demo/SESSION_1_*_GUIDE.md`) | ✅ |
+| Session 1.1: Tokens & Tokenizers | âœ… |
+| Session 1.2: Embeddings & Vector Space | âœ… |
+| Session 1.3: Semantic vs Keyword Search | âœ… |
+| Session 1.4: Vector Databases & ANN | âœ… |
+| Session 1.5: Complete RAG Pipeline | âœ… |
+| All demo scripts (`demo/session_1_*.py`) | âœ… |
+| Guides (`demo/SESSION_1_*_GUIDE.md`) | âœ… |
 
 ---
 
 ## Phase 2 Progress Summary (In Progress)
 
-Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)**
+Status snapshot only â€” see **Phase 2 â€“ Detailed Implementation Plan (authoritative)**
 above for step IDs, output files and coverage targets, and **Complete Development
 Roadmap** above for the full path to production readiness; Stage B is complete,
-Stage C is in progress (7.1–7.4 done), next step is 7.5 — generation service.
+Stage C is in progress (7.1â€“7.4 done), next step is 7.5 â€” generation service.
 
 | Deliverable | Status |
 |-------------|--------|
-| 2.1.1: DocumentLoader abstract base class | ✅ |
-| 2.1.2: PDFLoader (PyMuPDF) | ✅ |
-| 2.1.3: DocxLoader / MarkdownLoader / TextLoader | ✅ |
-| 2.1.4: LoaderFactory (extension → loader) | ✅ |
-| 2.2.1: ExtractedDocument / LoadResult models | ✅ |
-| 2.2.2: PDF metadata extraction | ✅ |
-| 2.2.3: DOCX metadata extraction | ✅ |
-| 2.2.4: Markdown metadata extraction | ✅ |
-| 2.2.5: Text metadata extraction | ✅ |
-| 2.3.1: Chunking contract (`Chunker` / `ChunkConfig` / `Chunk`) | ✅ |
-| 2.3.2: FixedSizeChunker (char/token, page-preserving) | ✅ |
-| 2.3.3: SentenceAwareChunker (boundaries, abbreviations, overlap) | ✅ |
-| 2.3.4: SemanticChunker (embedding-similarity boundaries) | ✅ |
-| 2.4.1: EmbeddingService (batch/cache/retry) | ✅ |
-| 2.4.2: VectorStoreWriter (batched idempotent upserts) | ✅ |
-| 2.4.4: Idempotent skip-if-unchanged | ✅ |
-| 2.4.3: EmbeddingPipeline (chunk → embed → IDs) | ✅ |
-| 2.5.1-style: recursive directory ingestion service + deduplication | ✅ |
-| 2.5.1: full `IngestionPipeline` orchestrator | ✅ |
-| 2.5.2-style: ingestion CLI (`extensions`, `directory`, `files`, `ingest`) | ✅ |
-| 2.5.2: YAML/JSON config + `config/ingestion.yaml` | ✅ |
-| 2.5.4: progress / resume checkpoint | ✅ |
-| 2.6.1: finalized exception hierarchy | ✅ |
-| 2.6.2: structured JSON logging | ✅ |
-| 2.6.3: in-process metrics registry | ✅ |
-| 2.6.4: JSONL dead letter queue | ✅ |
-| 6.1: retrieval protocol and result contract | ✅ |
-| 6.2: Chroma retriever | ✅ |
-| 6.3: query preprocessing | ✅ |
-| 6.4: retrieval evaluation harness | ✅ |
-| 6.5: retrieval config wiring + `create_retriever()` factory | ✅ |
-| 7.1: async retrying Ollama client + config/env wiring + `create_ollama_client()` | ✅ |
-| 7.2: grounded prompt/citation templates + injection-safe rendering | ✅ |
-| 7.3: deduplicated, token-budgeted context assembler | ✅ |
-| 7.4: zero-LLM-call grounding gate (no results / low score / empty context) | ✅ |
-| Unit tests (980 passing, 99% ingestion / 100% retrieval, generation, prompts, context, grounding & config coverage) | ✅ |
+| 2.1.1: DocumentLoader abstract base class | âœ… |
+| 2.1.2: PDFLoader (PyMuPDF) | âœ… |
+| 2.1.3: DocxLoader / MarkdownLoader / TextLoader | âœ… |
+| 2.1.4: LoaderFactory (extension â†’ loader) | âœ… |
+| 2.2.1: ExtractedDocument / LoadResult models | âœ… |
+| 2.2.2: PDF metadata extraction | âœ… |
+| 2.2.3: DOCX metadata extraction | âœ… |
+| 2.2.4: Markdown metadata extraction | âœ… |
+| 2.2.5: Text metadata extraction | âœ… |
+| 2.3.1: Chunking contract (`Chunker` / `ChunkConfig` / `Chunk`) | âœ… |
+| 2.3.2: FixedSizeChunker (char/token, page-preserving) | âœ… |
+| 2.3.3: SentenceAwareChunker (boundaries, abbreviations, overlap) | âœ… |
+| 2.3.4: SemanticChunker (embedding-similarity boundaries) | âœ… |
+| 2.4.1: EmbeddingService (batch/cache/retry) | âœ… |
+| 2.4.2: VectorStoreWriter (batched idempotent upserts) | âœ… |
+| 2.4.4: Idempotent skip-if-unchanged | âœ… |
+| 2.4.3: EmbeddingPipeline (chunk â†’ embed â†’ IDs) | âœ… |
+| 2.5.1-style: recursive directory ingestion service + deduplication | âœ… |
+| 2.5.1: full `IngestionPipeline` orchestrator | âœ… |
+| 2.5.2-style: ingestion CLI (`extensions`, `directory`, `files`, `ingest`) | âœ… |
+| 2.5.2: YAML/JSON config + `config/ingestion.yaml` | âœ… |
+| 2.5.4: progress / resume checkpoint | âœ… |
+| 2.6.1: finalized exception hierarchy | âœ… |
+| 2.6.2: structured JSON logging | âœ… |
+| 2.6.3: in-process metrics registry | âœ… |
+| 2.6.4: JSONL dead letter queue | âœ… |
+| 6.1: retrieval protocol and result contract | âœ… |
+| 6.2: Chroma retriever | âœ… |
+| 6.3: query preprocessing | âœ… |
+| 6.4: retrieval evaluation harness | âœ… |
+| 6.5: retrieval config wiring + `create_retriever()` factory | âœ… |
+| 7.1: async retrying Ollama client + config/env wiring + `create_ollama_client()` | âœ… |
+| 7.2: grounded prompt/citation templates + injection-safe rendering | âœ… |
+| 7.3: deduplicated, token-budgeted context assembler | âœ… |
+| 7.4: zero-LLM-call grounding gate (no results / low score / empty context) | âœ… |
+| Unit tests (1011 passing, 99% ingestion / 100% retrieval, generation, prompts, context, grounding, service & config coverage) | âœ… |
 
 > Note: the written plan contains no step "2.5.5". The service and CLI were
 > implemented against the closest real plan items (2.5.1 / 2.5.2) and are
@@ -1206,4 +1215,4 @@ Stage C is in progress (7.1–7.4 done), next step is 7.5 — generation service
 
 ---
 
-**Last Updated:** 2026-12-05 | **Phase:** 1 ✅ Complete | **Phase 2:** ✅ Complete (2.1–2.6 done) | **Stage B:** ✅ Complete (6.1–6.5) | **Stage C:** 🔄 In progress (7.1–7.4 done), next 7.5 generation service. Full remaining roadmap: **Complete Development Roadmap** above.
+**Last Updated:** 2026-12-06 | **Phase:** 1 ? Complete | **Phase 2:** ? Complete (2.1?2.6 done) | **Stage B:** ? Complete (6.1?6.5) | **Stage C:** ? Complete (7.1?7.5 done), next Stage D 8.1 FastAPI app. Full remaining roadmap: **Complete Development Roadmap** above.

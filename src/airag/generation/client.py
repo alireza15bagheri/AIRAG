@@ -237,15 +237,11 @@ class OllamaClient:
         """Dispatch on ``mode``: ``generate`` for text, ``chat`` for messages."""
         if self.mode == "generate":
             if not isinstance(prompt_or_messages, str):
-                raise ValidationError(
-                    "generate mode expects a prompt string, got messages"
-                )
+                raise ValidationError("generate mode expects a prompt string, got messages")
             return await self.generate(prompt_or_messages, options=options)
         if self.mode == "chat":
             if isinstance(prompt_or_messages, str):
-                raise ValidationError(
-                    "chat mode expects a message list, got a prompt string"
-                )
+                raise ValidationError("chat mode expects a message list, got a prompt string")
             return await self.chat(prompt_or_messages, options=options)
         raise UnsupportedModeError(
             f"Unsupported generation mode {self.mode!r}; "
@@ -284,9 +280,7 @@ class OllamaClient:
     def _validate_messages(
         messages: Sequence[dict[str, Any] | Any] | Any,
     ) -> list[Any]:
-        if isinstance(messages, (str, bytes)) or not isinstance(
-            messages, Sequence
-        ):
+        if isinstance(messages, (str, bytes)) or not isinstance(messages, Sequence):
             raise ValidationError("messages must be a sequence of chat messages")
         items = list(messages)
         if not items:
@@ -399,9 +393,7 @@ class OllamaClient:
                 )
                 await self._sleep(delay)
         assert last_error is not None  # the loop assigns before falling through
-        logger.error(
-            "ollama %s failed after %d attempts: %s", operation, attempts, last_error
-        )
+        logger.error("ollama %s failed after %d attempts: %s", operation, attempts, last_error)
         raise last_error
 
     @staticmethod
@@ -414,9 +406,7 @@ class OllamaClient:
         else:
             text = _get(response, "response")
         if text is None:
-            raise LLMResponseError(
-                f"Ollama response is missing {text_key!r} content"
-            )
+            raise LLMResponseError(f"Ollama response is missing {text_key!r} content")
         return str(text)
 
     @staticmethod
@@ -457,9 +447,7 @@ def _provider_status(error: BaseException) -> tuple[int | None, bool]:
     response = getattr(error, "response", None)
     response_status = getattr(response, "status_code", None)
     if isinstance(response_status, int):
-        return response_status, (
-            response_status in _RETRYABLE_STATUS or response_status >= 500
-        )
+        return response_status, (response_status in _RETRYABLE_STATUS or response_status >= 500)
     return None, False
 
 

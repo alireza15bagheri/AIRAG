@@ -44,9 +44,7 @@ DEFAULT_REFUSAL_MESSAGE: Final = "I don't know based on the provided context."
 CITATION_FORMAT: Final = "[source, page]"
 REQUIRED_USER_PLACEHOLDERS: Final = frozenset({"context", "question"})
 
-CITATION_PATTERN: Final = re.compile(
-    r"\[(?P<source>[^\[\]\n]+?)(?:,\s*(?P<page>\d+))?\]"
-)
+CITATION_PATTERN: Final = re.compile(r"\[(?P<source>[^\[\]\n]+?)(?:,\s*(?P<page>\d+))?\]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,15 +64,11 @@ class Citation:
             raise ValidationError("citation source must be a non-empty string")
         source = self.source.strip()
         if any(character in source for character in "[]\n\r"):
-            raise ValidationError(
-                "citation source must not contain brackets or newlines"
-            )
+            raise ValidationError("citation source must not contain brackets or newlines")
         object.__setattr__(self, "source", source)
 
         if self.page is not None and (
-            isinstance(self.page, bool)
-            or not isinstance(self.page, int)
-            or self.page <= 0
+            isinstance(self.page, bool) or not isinstance(self.page, int) or self.page <= 0
         ):
             raise ValidationError("citation page must be a positive integer or null")
 
@@ -154,13 +148,11 @@ class PromptTemplates:
         unknown = seen - REQUIRED_USER_PLACEHOLDERS
         if missing:
             raise ValidationError(
-                "user prompt template is missing placeholder(s): "
-                + ", ".join(sorted(missing))
+                "user prompt template is missing placeholder(s): " + ", ".join(sorted(missing))
             )
         if unknown:
             raise ValidationError(
-                "user prompt template has unknown placeholder(s): "
-                + ", ".join(sorted(unknown))
+                "user prompt template has unknown placeholder(s): " + ", ".join(sorted(unknown))
             )
 
     def render_user(self, question: str, context: str) -> str:
@@ -185,9 +177,7 @@ class PromptTemplates:
             context=context.strip(),
         )
 
-    def build_messages(
-        self, question: str, context: str
-    ) -> list[dict[str, str]]:
+    def build_messages(self, question: str, context: str) -> list[dict[str, str]]:
         """Build role-based messages for ``OllamaClient.chat``."""
         return [
             {"role": "system", "content": self.system},

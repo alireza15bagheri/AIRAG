@@ -70,9 +70,7 @@ class OllamaConfig:
             raise ValidationError("base_url must be a non-empty URL string")
         parsed = urlparse(self.base_url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            raise ValidationError(
-                f"base_url must be an http(s) URL, got {self.base_url!r}"
-            )
+            raise ValidationError(f"base_url must be an http(s) URL, got {self.base_url!r}")
         self._require_number("temperature", self.temperature)
         if not 0.0 <= float(self.temperature) <= 2.0:
             raise ValidationError("temperature must be between 0 and 2")
@@ -105,8 +103,7 @@ class OllamaConfig:
                 f"mode must be one of {', '.join(VALID_MODES)}, got {self.mode!r}"
             )
         if self.keep_alive is not None and (
-            isinstance(self.keep_alive, bool)
-            or not isinstance(self.keep_alive, (int, float, str))
+            isinstance(self.keep_alive, bool) or not isinstance(self.keep_alive, (int, float, str))
         ):
             raise ValidationError("keep_alive must be a number, string or null")
 
@@ -139,17 +136,13 @@ class OllamaConfig:
             timeout=float(getattr(settings, "ollama_timeout", DEFAULT_TIMEOUT)),
             max_retries=int(getattr(settings, "ollama_max_retries", 2)),
             retry_backoff=float(getattr(settings, "ollama_retry_backoff", 0.5)),
-            max_retry_backoff=float(
-                getattr(settings, "ollama_max_retry_backoff", 8.0)
-            ),
+            max_retry_backoff=float(getattr(settings, "ollama_max_retry_backoff", 8.0)),
             mode=str(getattr(settings, "ollama_mode", "generate")),
             keep_alive=getattr(settings, "ollama_keep_alive", None),
         )
 
     @classmethod
-    def from_mapping(
-        cls, data: Any, base: OllamaConfig | None = None
-    ) -> OllamaConfig:
+    def from_mapping(cls, data: Any, base: OllamaConfig | None = None) -> OllamaConfig:
         """Build a config from a mapping over ``base`` (step 7.1 layering).
 
         Accepts a nested ``generation`` mapping, flat ``ollama_*`` keys or plain
@@ -172,7 +165,7 @@ class OllamaConfig:
             if key == "generation":
                 continue
             if key.startswith("ollama_"):
-                values[key[len("ollama_"):]] = value
+                values[key[len("ollama_") :]] = value
             elif key in values:
                 values[key] = value
 
