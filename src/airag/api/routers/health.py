@@ -7,24 +7,17 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from src.airag.api.deps import get_settings
 from src.airag.api.schemas import HealthResponse, ReadinessCheck, ReadyResponse
 from src.airag.config import Settings
 
 router = APIRouter(tags=["health"])
 
 
-def _settings(request: Request) -> Settings:
-    settings = getattr(request.app.state, "settings", None)
-    if not isinstance(settings, Settings):
-        # Defensive fallback; app factory always sets this.
-        settings = Settings()
-    return settings
-
-
 @router.get("/healthz", response_model=HealthResponse)
 async def healthz(request: Request) -> HealthResponse:
     """Liveness probe: process is running and can serve HTTP."""
-    settings = _settings(request)
+    settings = get_settings(request)
     version = getattr(request.app, "version", "0.0.0")
     return HealthResponse(status="ok", app=settings.app_name, version=str(version))
 
@@ -83,7 +76,7 @@ def _readiness_checks(settings: Settings) -> list[ReadinessCheck]:
 @router.get("/readyz", response_model=ReadyResponse)
 async def readyz(request: Request) -> JSONResponse:
     """Readiness probe: configuration looks usable for serving requests."""
-    settings = _settings(request)
+    settings = get_settings(request)
     checks = _readiness_checks(settings)
     ok = all(check.ok for check in checks)
     payload = ReadyResponse(status="ready" if ok else "not_ready", checks=checks)

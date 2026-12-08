@@ -1,0 +1,100 @@
+"""Unit tests for API request accessors and lazy builders (step 8.2)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from starlette.requests import Request
+
+from src.airag.api import deps
+from src.airag.api.jobs import JobStore
+from src.airag.config import Settings
+from src.airag.ingestion.chunking.sentence import SentenceAwareChunker
+from src.airag.ingestion.pipeline import EmbeddingPipeline, IngestionPipeline
+
+
+def make_settings(tmp_path: Path, **overrides: object) -> Settings:
+    base = {
+        "_env_file": None,
+        "app_name": "AIRAG-Test",
+        "upload_dir": str(tmp_path / "uploads"),
+        "chroma_persist_dir": str(tmp_path / "chroma"),
+        "ollama_base_url": "http://localhost:11434",
+    }
+    base.update(overrides)
+    return Settings(**base)  # type: ignore[arg-type]
+
+
+def make_request(app: FastAPI) -> Request:
+    return Request({"type": "http", "method": "GET", "path": "/", "app": app})
+
+
+class TestGetSettings:
+    def test_returns_app_settings(self, tmp_path: Path) -> None:
+        app = FastAPI()
+        settings = make_settings(tmp_path)
+        app.state.settings = settings
+
+        assert deps.get_settings(make_request(app)) is settings
+
+    def test_falls_back_to_default_settings(self) -> None:
+        app = FastAPI()
+        app.state.settings = "not-settings"
+
+        assert isinstance(deps.get_settings(make_request(app)), Settings)
+
+
+class TestGetJobStore:
+    def test_returns_existing_store(self) -> None:
+        app = FastAPI()
+        store = JobStore()
+        app.state.job_store = store
+
+        assert deps.get_job_store(make_request(app)) is store
+
+    def test_creates_and_caches_store(self) -> None:
+        app = FastAPI()
+        request = make_request(app)
+
+        first = deps.get_job_store(request)
+        second = deps.get_job_store(request)
+
+        assert isinstance(first, JobStore)
+        assert first is second
+        assert app.state.job_store is first
+
+
+class TestGetIngestionPipeline:
+    def test_returns_injected_pipeline(self) -> None:
+        app = FastAPI()
+        pipeline = object()
+        app.state.ingestion_pipeline = pipeline
+
+        assert deps.get_ingestion_pipeline(make_request(app)) is pipeline
+
+    def test_builds_and_caches_pipeline(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        app = FastAPI()
+        app.state.settings = make_settings(tmp_path)
+        fake = object()
+        monkeypatch.setattr(deps, "build_ingestion_pipeline", lambda settings: fake)
+        request = make_request(app)
+
+        first = deps.get_ingestion_pipeline(request)
+        second = deps.get_ingestion_pipeline(request)
+
+        assert first is fake
+        assert second is fake
+        assert app.state.ingestion_pipeline is fake
+
+
+class TestBuildIngestionPipeline:
+    def test_builds_real_pipeline_without_loading_models(self, tmp_path: Path) -> None:
+        pipeline = deps.build_ingestion_pipeline(make_settings(tmp_path))
+
+        assert isinstance(pipeline, IngestionPipeline)
+        assert isinstance(pipeline.chunker, SentenceAwareChunker)
+        assert isinstance(pipeline.embedding_pipeline, EmbeddingPipeline)

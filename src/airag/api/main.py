@@ -5,10 +5,13 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request
 
 from src.airag.api.errors import register_exception_handlers
+from src.airag.api.jobs import JobStore
+from src.airag.api.routers.documents import router as documents_router
 from src.airag.api.routers.health import router as health_router
 from src.airag.config import Settings
 from src.airag.ingestion.exceptions import ValidationError
@@ -42,6 +45,19 @@ def _validate_settings(settings: Settings) -> None:
         ("http://", "https://")
     ):
         raise ValidationError("ollama_base_url must start with http:// or https://")
+    extensions = settings.allowed_extensions
+    if (
+        not isinstance(extensions, (list, tuple))
+        or not extensions
+        or any(not isinstance(ext, str) or not ext.strip() for ext in extensions)
+    ):
+        raise ValidationError("allowed_extensions must be a non-empty list of extensions")
+    if (
+        not isinstance(settings.max_file_size_mb, int)
+        or isinstance(settings.max_file_size_mb, bool)
+        or settings.max_file_size_mb <= 0
+    ):
+        raise ValidationError("max_file_size_mb must be a positive integer")
 
 
 def _resolve_settings(settings: Settings | None = None) -> Settings:
@@ -57,6 +73,8 @@ def _resolve_settings(settings: Settings | None = None) -> Settings:
 def create_app(
     settings: Settings | None = None,
     *,
+    ingestion_pipeline: Any | None = None,
+    job_store: JobStore | None = None,
     title: str | None = None,
     version: str = "0.1.0",
 ) -> FastAPI:
@@ -64,6 +82,11 @@ def create_app(
 
     Args:
         settings: Optional settings instance. Defaults to the global app settings.
+        ingestion_pipeline: Optional pipeline exposing ``ingest(path)``. When
+            omitted, the real pipeline is built lazily on first upload; tests
+            inject a fake so no model or vector store is touched.
+        job_store: Optional job registry. A fresh ``JobStore`` is created when
+            omitted.
         title: Optional API title; defaults to the configured app name.
         version: API version string exposed by OpenAPI.
 
@@ -72,6 +95,12 @@ def create_app(
     """
     resolved = _resolve_settings(settings)
     _validate_settings(resolved)
+    if ingestion_pipeline is not None and not callable(
+        getattr(ingestion_pipeline, "ingest", None)
+    ):
+        raise ValidationError("ingestion_pipeline must expose a callable ingest(path) method")
+    if job_store is not None and not isinstance(job_store, JobStore):
+        raise ValidationError("job_store must be a JobStore instance")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -88,6 +117,8 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.settings = resolved
+    app.state.ingestion_pipeline = ingestion_pipeline
+    app.state.job_store = job_store if job_store is not None else JobStore()
 
     @app.middleware("http")
     async def correlation_id_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
@@ -105,6 +136,7 @@ def create_app(
 
     register_exception_handlers(app)
     app.include_router(health_router)
+    app.include_router(documents_router)
     return app
 
 

@@ -1,0 +1,70 @@
+"""Request accessors and lazy component builders for the API (Stage D).
+
+Step 8.1 kept the app factory small by storing resolved settings on
+``app.state``; step 8.2 adds job state and the ingestion pipeline there too.
+These helpers keep routers free of duplicated state lookups and make the
+expensive production pipeline lazily constructible (tests inject fakes).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import Request
+
+from src.airag.api.jobs import JobStore
+from src.airag.config import Settings
+
+
+def get_settings(request: Request) -> Settings:
+    """Return the app's resolved settings (defensive fallback for bare apps)."""
+    settings = getattr(request.app.state, "settings", None)
+    if not isinstance(settings, Settings):
+        settings = Settings()
+    return settings
+
+
+def get_job_store(request: Request) -> JobStore:
+    """Return the app's job registry, creating one for bare apps."""
+    store = getattr(request.app.state, "job_store", None)
+    if not isinstance(store, JobStore):
+        store = JobStore()
+        request.app.state.job_store = store
+    return store
+
+
+def build_ingestion_pipeline(settings: Settings) -> Any:
+    """Build the real ingestion pipeline from application settings.
+
+    Construction is cheap: the embedding model loads lazily on first embed and
+    the ChromaDB client on first vector-store use. The heavy work happens later
+    in the background task, never in the upload request itself.
+    """
+    from src.airag.ingestion.config import IngestionConfig, create_components
+    from src.airag.ingestion.pipeline import IngestionPipeline
+    from src.airag.ingestion.service import DocumentIngestionService
+
+    config = IngestionConfig.from_settings(settings)
+    chunker, embedding_pipeline = create_components(config)
+    service = DocumentIngestionService(
+        recursive=config.recursive,
+        loader_options=config.loader_options,
+    )
+    return IngestionPipeline(chunker, embedding_pipeline, service)
+
+
+def get_ingestion_pipeline(request: Request) -> Any:
+    """Return the app's ingestion pipeline, building and caching it on demand."""
+    pipeline = getattr(request.app.state, "ingestion_pipeline", None)
+    if pipeline is None:
+        pipeline = build_ingestion_pipeline(get_settings(request))
+        request.app.state.ingestion_pipeline = pipeline
+    return pipeline
+
+
+__all__ = [
+    "build_ingestion_pipeline",
+    "get_ingestion_pipeline",
+    "get_job_store",
+    "get_settings",
+]

@@ -7,8 +7,13 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
-from src.airag.api.errors import error_payload, status_for_exception
+from src.airag.api.errors import (
+    _correlation_id,
+    error_payload,
+    status_for_exception,
+)
 from src.airag.api.main import create_app
 from src.airag.config import Settings
 from src.airag.ingestion.exceptions import (
@@ -74,6 +79,13 @@ class TestCreateApp:
         with pytest.raises(ValidationError, match="Settings instance"):
             create_app(object())  # type: ignore[arg-type]
 
+    def test_rejects_boolean_max_file_size(self, tmp_path: Path) -> None:
+        settings = make_settings(tmp_path)
+        object.__setattr__(settings, "max_file_size_mb", True)
+
+        with pytest.raises(ValidationError, match="max_file_size_mb"):
+            create_app(settings)
+
     @pytest.mark.parametrize(
         ("field", "value", "message"),
         [
@@ -86,6 +98,10 @@ class TestCreateApp:
             ("chroma_collection_name", "", "chroma_collection_name"),
             ("ollama_base_url", "localhost:11434", "ollama_base_url"),
             ("ollama_base_url", "ftp://localhost", "ollama_base_url"),
+            ("allowed_extensions", [], "allowed_extensions"),
+            ("allowed_extensions", [""], "allowed_extensions"),
+            ("max_file_size_mb", 0, "max_file_size_mb"),
+            ("max_file_size_mb", -5, "max_file_size_mb"),
         ],
     )
     def test_rejects_invalid_settings(
@@ -219,6 +235,28 @@ class TestErrorHandlers:
 
         # Unknown subclass still maps via IngestionError base rule.
         assert status_for_exception(Weird("x")) == 500
+
+    def test_status_for_exception_non_ingestion_fallback(self) -> None:
+        assert status_for_exception(object()) == 500  # type: ignore[arg-type]
+
+    def test_correlation_id_falls_back_to_header(self) -> None:
+        request = Request(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": "/",
+                "headers": [(b"x-correlation-id", b"cid-9")],
+            }
+        )
+
+        assert _correlation_id(request) == "cid-9"
+
+    def test_correlation_id_missing_returns_none(self) -> None:
+        request = Request(
+            {"type": "http", "method": "GET", "path": "/", "headers": []}
+        )
+
+        assert _correlation_id(request) is None
 
     def test_error_payload_omits_missing_correlation_id(self) -> None:
         payload = error_payload(ValidationError("x"), status_code=422, correlation_id=None)

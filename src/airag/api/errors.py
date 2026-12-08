@@ -79,6 +79,22 @@ def _correlation_id(request: Request) -> str | None:
     return header or None
 
 
+def _json_safe(value: Any) -> Any:
+    """Coerce validation details into JSON-serializable values.
+
+    FastAPI puts the original exception object in ``ctx`` for some errors
+    (e.g. ``ValueError`` from a custom validator), which ``JSONResponse``
+    cannot serialize.
+    """
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
 async def ingestion_error_handler(request: Request, exc: IngestionError) -> JSONResponse:
     """Map domain IngestionError subclasses to JSON HTTP responses."""
     status_code = status_for_exception(exc)
@@ -110,7 +126,7 @@ async def request_validation_error_handler(
             "type": "RequestValidationError",
             "message": "Request validation failed",
             "status_code": 422,
-            "details": exc.errors(),
+            "details": _json_safe(exc.errors()),
             **({"correlation_id": correlation_id} if correlation_id else {}),
         }
     }

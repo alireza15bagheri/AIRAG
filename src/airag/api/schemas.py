@@ -30,6 +30,21 @@ class ReadyResponse(BaseModel):
     checks: list[ReadinessCheck] = Field(default_factory=list)
 
 
+class JobResponse(BaseModel):
+    """Ingestion job state returned by upload/status endpoints (8.2-8.3)."""
+
+    job_id: str
+    status: str
+    filename: str
+    content_type: str | None = None
+    size_bytes: int = Field(ge=0)
+    created_at: str
+    started_at: str | None = None
+    finished_at: str | None = None
+    error: str | None = None
+    result: dict[str, Any] | None = None
+
+
 class ErrorResponse(BaseModel):
     """Stable error envelope for API failures."""
 
