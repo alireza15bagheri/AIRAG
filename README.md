@@ -9,7 +9,7 @@
 
 AIRAG (AI Retrieval-Augmented Generation) is a personal knowledge base and document question-answering system. It enables users to upload documents (PDF, Markdown, TXT, DOCX), process them into searchable chunks, and ask natural-language questions that are answered using only the information contained in the uploaded documents.
 
-**Current Status:** Phase 1 â€“ Understanding RAG Concepts âœ… **Complete** | Phase 2 â€“ Document Ingestion âœ… **Complete** (all steps 2.1â€“2.6 implemented and tested; Stage B / Phase 6 retrieval âœ… **Complete** â€” 6.1â€“6.5 done; Stage C / Phase 7 âœ… **Complete** â€” 7.1 Ollama client, 7.2 prompt templates, 7.3 context assembler, 7.4 grounding gate and 7.5 generation service done, next Stage D / 8.1 FastAPI app). See **Complete Development Roadmap** below for the path to production readiness.
+**Current Status:** Phase 1 - Understanding RAG Concepts ? **Complete** | Phase 2 - Document Ingestion ? **Complete** (all steps 2.1-2.6 implemented and tested; Stage B / Phase 6 retrieval ? **Complete** - 6.1-6.5 done; Stage C / Phase 7 ? **Complete** - 7.1-7.5 done; Stage D / Phase 8 ?? **In progress** - 8.1 FastAPI app factory/health/readiness/error-handler wiring done, next 8.2 document upload endpoint). See **Complete Development Roadmap** below for the path to production readiness.
 
 ---
 
@@ -202,7 +202,7 @@ Question â†’ Embed â†’ Vector Search â†’ Retrieve Top-K â†’ 
 - [x] `ExtractedDocument` / `LoadResult` models with SHA-256 content hash and timestamps
 - [x] Recursive directory ingestion service with content deduplication
 - [x] CLI: `python -m src.airag.ingestion.cli {directory,files,extensions,ingest}`
-- [x] Unit tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval (base, Chroma, preprocessing, evaluation, config wiring) and generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate + generation service) (1011 passing)
+- [x] Unit tests/integration tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval (base, Chroma, preprocessing, evaluation, config wiring), generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate + generation service) and API app factory/health/errors (1046 passing, 1 skipped)
 - [x] Chunking contract (step 2.3.1: `Chunker` / `ChunkConfig` / `Chunk`)
 - [x] Fixed-size chunking (step 2.3.2: char/token aware, page-preserving)
 - [x] Sentence-aware chunking (step 2.3.3: boundaries, abbreviations, overlap)
@@ -257,12 +257,13 @@ Question â†’ Embed â†’ Vector Search â†’ Retrieve Top-K â†’ 
 - Streaming responses ? (`answer()` non-streaming + `answer_stream()`; service in 7.5)
 - Grounding gate ? (no results / low score / empty context ? refusal with zero LLM calls)
 
-### Phase 8 â€“ Complete RAG API ðŸ“‹
-- FastAPI application structure
-- REST endpoints: documents, queries, health
-- OpenAPI/Swagger documentation
-- Integration tests
-- Error handling & validation
+### Phase 8 ? Complete RAG API ?? *(Stage D in progress; 8.1 done)*
+- [x] FastAPI application structure (app factory + settings validation)
+- [x] Health/readiness endpoints (`/healthz`, `/readyz`) and OpenAPI/Swagger docs
+- [x] Request validation + `IngestionError` -> HTTP error-handler wiring (correlation IDs)
+- [ ] Document/query/job endpoints (8.2?8.5)
+- [ ] API integration tests expansion for 8.2+
+
 
 ### Phase 9 â€“ Frontend ðŸ“‹
 - React + TypeScript setup
@@ -597,9 +598,17 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 4. `answer_stream()` applies the same gate-first rule: refusals yield exactly one done `StreamChunk` carrying the refusal text and `model=None`, with no prompt/client work. Grounded requests stream `StreamChunk` objects from `OllamaClient.chat_stream()` after building role messages.
 5. Provider failures are not remapped in the service; typed `GenerationError`/`LLM*Error` exceptions from the client propagate unchanged (Stage A hierarchy). Retrieval arguments (`top_k`, `score_threshold`, `where`) and LLM `options` are passed through; when `top_k` is omitted the service does not override the retriever's configured default.
 
-#### Next step: Stage D ? 8.1 FastAPI app factory
+#### Step 8.1 decisions (resolved)
 
-Stage C is complete. The next work is the Stage D API surface: add `src/airag/api/` with an app factory/settings validation, `/healthz` and `/readyz`, and error-handler wiring for `IngestionError` subclasses before the document/query endpoints (8.2?8.6).
+1. `api/main.py` exposes `create_app(settings: Settings | None = None, ...) -> FastAPI` and validates runtime settings at app creation (`app_name`/`host`/`port`/paths/`ollama_base_url`), failing fast with `ValidationError` (Stage A exception family) rather than starting with an unusable config.
+2. The app stores the resolved `Settings` on `app.state.settings` and registers a lightweight HTTP correlation-id middleware that honors `X-Correlation-ID` or generates one via the existing ingestion logging contextvars; the id is returned on responses and included in mapped error payloads.
+3. `api/errors.py` centralizes domain-to-HTTP mapping for `IngestionError` subclasses (422 validation/unsupported format, 400 load/unsupported mode, 503 generation/vector/embedding/timeout/connection, 502 LLM response, 500 pipeline/chunk/generic) and normalizes FastAPI `RequestValidationError` into the same `{error:{type,message,status_code,...}}` envelope.
+4. `api/routers/health.py` provides `GET /healthz` (liveness) and `GET /readyz` (cheap config/readiness checks; no model download/network probe). Readiness reports per-check details and returns 503 when not ready.
+5. Integration tests use `fastapi.testclient.TestClient` (no model downloads, no real Chroma/Ollama network calls) and cover app wiring, settings validation, health/readiness behavior, correlation IDs, OpenAPI exposure, and error-envelope mapping.
+
+#### Next step: Stage D ? 8.2 Document upload endpoint
+
+Build on 8.1 by adding `POST /documents` (multipart upload): validate extension/size against settings, stream to `upload_dir`, enqueue ingestion as a background task/job record, and return a job/document identifier. Keep endpoint behavior model-free in tests (fake pipeline/service).
 ## Complete Development Roadmap (Verified Status â†’ Production Ready)
 
 ### Status legend
@@ -619,7 +628,7 @@ Stage C is complete. The next work is the Stage D API surface: add `src/airag/ap
 | Category | Items | Evidence / notes |
 |----------|-------|------------------|
 | ? Completed | Phases 0-2 (Phase 2 steps 2.1.1-2.6.4), Phase 6 steps 6.1-6.5 and Phase 7 steps 7.1-7.5 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing, evaluation harness, config-driven retriever factory, a retrying typed Ollama client with config/env wiring, validated grounded prompt/citation templates, a deduplicated token-budgeted context assembler, a zero-LLM-call grounding gate, and a streaming/non-streaming generation service; all unit-tested |
-| ?? Partial | API / frontend | Stage B and Stage C are complete; the Stage D FastAPI layer and Stage E frontend are not started |
+| ?? Partial | API / frontend | Stage B and Stage C are complete; Stage D 8.1 app factory/health/readiness/error wiring is done, but document/query/job endpoints (8.2?8.6) and Stage E frontend are not started |
 | ?? Planned | FastAPI, frontend, advanced RAG, production readiness | Existing README Phases 8?11; API/frontend modules not created yet |
 | ðŸš« Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `Dockerfile`, `docker-compose.yml`, `scripts/`, integration/E2E tests | Verified by file listing |
 | âš ï¸ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See â€œKnown issues and technical debtâ€ below |
@@ -815,7 +824,8 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 12. **Done â†’ Stage C / 7.3 context assembler:** added `generation/context.py` with chunk/text deduplication, rank preservation, canonical citation headers, token-budgeted greedy packing with truncation, lazy/injectable tokenizer and assembly statistics; 66 new tests (901 total).
 13. **Done -> Stage C / 7.4 grounding gate:** added `generation/grounding.py` with a pure, immutable decision (`no_results` / `below_threshold` / `empty_context` / `grounded`), best-score threshold from `Settings.similarity_threshold`, optional 7.3 context check, refusal constant and structural zero-LLM-call guarantee; 79 new tests (980 total).
 14. **Done -> Stage C / 7.5 generation service:** added `generation/service.py` with `GenerationAnswer` + `GenerationService` (`retrieve -> assemble -> gate -> prompt -> client`), non-streaming `answer()` and streaming `answer_stream()`, gate-first refusal with zero LLM calls, citation/provenance packaging and typed-error passthrough; 31 new tests (1011 total).
-15. **Now -> Stage D / 8.1 FastAPI app factory** (`src/airag/api/` app + settings validation + `/healthz`/`/readyz` + `IngestionError` handlers), then 8.2-8.6 endpoints and Stage E frontend.
+15. **Done -> Stage D / 8.1 FastAPI app factory:** added `src/airag/api/` (`main.py` app factory + settings validation + correlation-id middleware, `errors.py` `IngestionError`/request-validation handlers, `schemas.py`, `routers/health.py` `/healthz`+`/readyz`), plus 35 integration tests (1046 total, 1 skipped).
+16. **Now -> Stage D / 8.2 document upload endpoint** (`POST /documents` multipart upload + file validation + background ingestion job ID), then 8.3-8.6 and Stage E frontend.
 14. Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
 ### Known issues, risks and technical debt
@@ -856,6 +866,14 @@ airag/
 â”‚   â”‚   â”‚   â”œâ”€â”€ preprocessing.py # Query normalization/expansion/limit (6.3)
 â”‚   â”‚   â”‚   â”œâ”€â”€ evaluation.py   # recall/precision/MRR + CLI (6.4)
 â”‚   â”‚   â”‚   â””â”€â”€ factory.py      # create_retriever/create_preprocessor (6.5)
+?   ?   ??? api/                # Stage D FastAPI API
+?   ?   ?   ??? __init__.py     # Public API exports
+?   ?   ?   ??? main.py         # App factory + settings validation + middleware (8.1)
+?   ?   ?   ??? errors.py       # IngestionError/validation -> HTTP handlers (8.1)
+?   ?   ?   ??? schemas.py      # Pydantic response/error schemas (8.1)
+?   ?   ?   ??? routers/
+?   ?   ?       ??? __init__.py
+?   ?   ?       ??? health.py   # /healthz + /readyz probes (8.1)
 ?   ?   ??? generation/         # Phase 7 LLM generation
 ?   ?   ?   ??? __init__.py     # Public generation API re-exports
 ?   ?   ?   ??? config.py       # OllamaConfig + env/file layering (7.1)
@@ -1215,4 +1233,4 @@ Stage C is in progress (7.1â€“7.4 done), next step is 7.5 â€” generati
 
 ---
 
-**Last Updated:** 2026-12-06 | **Phase:** 1 ? Complete | **Phase 2:** ? Complete (2.1?2.6 done) | **Stage B:** ? Complete (6.1?6.5) | **Stage C:** ? Complete (7.1?7.5 done), next Stage D 8.1 FastAPI app. Full remaining roadmap: **Complete Development Roadmap** above.
+**Last Updated:** 2026-12-07 | **Phase:** 1 ? Complete | **Phase 2:** ? Complete (2.1?2.6 done) | **Stage B:** ? Complete (6.1?6.5) | **Stage C:** ? Complete (7.1?7.5) | **Stage D:** ?? In progress (8.1 done), next 8.2 document upload. Full remaining roadmap: **Complete Development Roadmap** above.
