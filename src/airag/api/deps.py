@@ -72,6 +72,34 @@ def get_vector_store(request: Request) -> Any:
     return store
 
 
+def build_generation_service(settings: Settings) -> Any:
+    """Build the real grounded generation service from application settings.
+
+    Construction is cheap and offline: the retriever's embedding model and
+    ChromaDB client load lazily, and the Ollama HTTP client is created on the
+    first request. Retrieval and LLM settings come from ``Settings`` through
+    the existing config bridges.
+    """
+    from src.airag.generation.config import OllamaConfig
+    from src.airag.generation.factory import create_ollama_client
+    from src.airag.generation.service import GenerationService
+    from src.airag.ingestion.config import IngestionConfig
+    from src.airag.retrieval.factory import create_retriever
+
+    retriever = create_retriever(IngestionConfig.from_settings(settings))
+    client = create_ollama_client(OllamaConfig.from_settings(settings))
+    return GenerationService.from_settings(retriever, client, settings)
+
+
+def get_generation_service(request: Request) -> Any:
+    """Return the app's generation service, building and caching it on demand."""
+    service = getattr(request.app.state, "generation_service", None)
+    if service is None:
+        service = build_generation_service(get_settings(request))
+        request.app.state.generation_service = service
+    return service
+
+
 def get_ingestion_pipeline(request: Request) -> Any:
     """Return the app's ingestion pipeline, building and caching it on demand."""
     pipeline = getattr(request.app.state, "ingestion_pipeline", None)
@@ -82,7 +110,9 @@ def get_ingestion_pipeline(request: Request) -> Any:
 
 
 __all__ = [
+    "build_generation_service",
     "build_ingestion_pipeline",
+    "get_generation_service",
     "get_ingestion_pipeline",
     "get_job_store",
     "get_settings",

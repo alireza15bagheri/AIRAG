@@ -11,10 +11,13 @@ from starlette.requests import Request
 from src.airag.api import deps
 from src.airag.api.jobs import JobStore
 from src.airag.config import Settings
+from src.airag.generation.client import OllamaClient
+from src.airag.generation.service import GenerationService
 from src.airag.ingestion.chunking.sentence import SentenceAwareChunker
 from src.airag.ingestion.dlq import DeadLetterQueue
 from src.airag.ingestion.pipeline import EmbeddingPipeline, IngestionPipeline
 from src.airag.ingestion.vector_store import VectorStoreWriter
+from src.airag.retrieval.chroma import ChromaRetriever
 
 
 def make_settings(tmp_path: Path, **overrides: object) -> Settings:
@@ -134,3 +137,37 @@ class TestBuildIngestionPipeline:
 
         assert isinstance(pipeline.dlq, DeadLetterQueue)
         assert pipeline.dlq.path == dlq_path
+
+
+class TestGetGenerationService:
+    def test_returns_injected_service(self) -> None:
+        app = FastAPI()
+        service = object()
+        app.state.generation_service = service
+
+        assert deps.get_generation_service(make_request(app)) is service
+
+    def test_builds_and_caches_service(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        app = FastAPI()
+        app.state.settings = make_settings(tmp_path)
+        fake = object()
+        monkeypatch.setattr(deps, "build_generation_service", lambda settings: fake)
+        request = make_request(app)
+
+        first = deps.get_generation_service(request)
+        second = deps.get_generation_service(request)
+
+        assert first is fake
+        assert second is fake
+        assert app.state.generation_service is fake
+
+
+class TestBuildGenerationService:
+    def test_builds_real_service_without_loading_models(self, tmp_path: Path) -> None:
+        service = deps.build_generation_service(make_settings(tmp_path))
+
+        assert isinstance(service, GenerationService)
+        assert isinstance(service.retriever, ChromaRetriever)
+        assert isinstance(service.client, OllamaClient)

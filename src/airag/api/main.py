@@ -14,6 +14,7 @@ from src.airag.api.jobs import JobStore
 from src.airag.api.routers.documents import router as documents_router
 from src.airag.api.routers.health import router as health_router
 from src.airag.api.routers.jobs import router as jobs_router
+from src.airag.api.routers.query import router as query_router
 from src.airag.config import Settings
 from src.airag.ingestion.exceptions import ValidationError
 from src.airag.ingestion.logging import clear_correlation_id, get_correlation_id, set_correlation_id
@@ -81,6 +82,7 @@ def create_app(
     ingestion_pipeline: Any | None = None,
     job_store: JobStore | None = None,
     vector_store: Any | None = None,
+    generation_service: Any | None = None,
     title: str | None = None,
     version: str = "0.1.0",
 ) -> FastAPI:
@@ -95,6 +97,10 @@ def create_app(
             omitted.
         vector_store: Optional vector store exposing ``delete_by_source(source)``
             for document deletion. Built lazily from settings when omitted.
+        generation_service: Optional service exposing async
+            ``answer(question, ...)`` for ``POST /query``. Built lazily from
+            settings when omitted; tests inject a fake so no model or provider
+            is touched.
         title: Optional API title; defaults to the configured app name.
         version: API version string exposed by OpenAPI.
 
@@ -115,6 +121,12 @@ def create_app(
         raise ValidationError(
             "vector_store must expose a callable delete_by_source(source) method"
         )
+    if generation_service is not None and not callable(
+        getattr(generation_service, "answer", None)
+    ):
+        raise ValidationError(
+            "generation_service must expose a callable answer(question) method"
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -134,6 +146,7 @@ def create_app(
     app.state.ingestion_pipeline = ingestion_pipeline
     app.state.job_store = job_store if job_store is not None else JobStore()
     app.state.vector_store = vector_store
+    app.state.generation_service = generation_service
 
     @app.middleware("http")
     async def correlation_id_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
@@ -153,6 +166,7 @@ def create_app(
     app.include_router(health_router)
     app.include_router(documents_router)
     app.include_router(jobs_router)
+    app.include_router(query_router)
     return app
 
 

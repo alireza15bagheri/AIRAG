@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class HealthResponse(BaseModel):
@@ -80,6 +80,63 @@ class DeleteDocumentResponse(BaseModel):
     file_removed: bool
     vectors_deleted: int = 0
     dlq_entries_removed: int = 0
+
+
+class QueryRequest(BaseModel):
+    """Body of ``POST /query`` (step 8.4).
+
+    Retrieval and LLM overrides are optional; when omitted the retriever's and
+    client's configured defaults apply.
+    """
+
+    question: str = Field(min_length=1, description="Natural-language question.")
+    top_k: int | None = Field(default=None, ge=1, description="Retrieval result cap.")
+    score_threshold: float | None = Field(
+        default=None, description="Minimum retrieval similarity score."
+    )
+    where: dict[str, Any] | None = Field(
+        default=None, description="Optional ChromaDB metadata filter."
+    )
+    options: dict[str, Any] | None = Field(
+        default=None, description="Optional LLM sampling overrides."
+    )
+
+    @field_validator("question")
+    @classmethod
+    def _question_not_blank(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean:
+            raise ValueError("question must not be blank")
+        return clean
+
+
+class CitationResponse(BaseModel):
+    """One citation parsed from the generated answer."""
+
+    source: str
+    page: int | None = None
+
+
+class RetrievalScoreResponse(BaseModel):
+    """Compact retrieval result with its similarity score."""
+
+    chunk_id: str
+    source: str = ""
+    page: int | None = None
+    score: float
+
+
+class QueryResponse(BaseModel):
+    """Grounded answer plus citations and retrieval scores (step 8.4)."""
+
+    question: str
+    answer: str
+    citations: list[CitationResponse] = Field(default_factory=list)
+    refused: bool = False
+    reason: str
+    best_score: float | None = None
+    results: list[RetrievalScoreResponse] = Field(default_factory=list)
+    model: str | None = None
 
 
 class ErrorResponse(BaseModel):
