@@ -1,15 +1,30 @@
-"""Exception-to-HTTP mapping for the API (Stage D / step 8.1)."""
+"""Exception-to-HTTP mapping for the API (Stage D / steps 8.1-8.5).
+
+One boundary, one envelope: domain ``IngestionError`` subclasses are mapped by
+``_STATUS_BY_TYPE``, FastAPI request-validation failures and framework
+``HTTPException``s are normalized into the same ``{error: {...}}`` shape, and
+any unexpected exception still returns that shape as a generic 500. Every
+response carries the Stage A correlation ID (``X-Correlation-ID`` header plus
+an ``error.correlation_id`` field when one is known).
+
+Step 8.5 finalizes the status table; the ordered tuple is authoritative, so
+more specific subclasses must stay above their parents (e.g.
+``UnsupportedFormatError`` before ``LoadError``, ``LLMResponseError`` before
+``GenerationError``).
+"""
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from src.airag.api.exceptions import ConflictError, ResourceNotFoundError
+from src.airag.api.exceptions import APIError, ConflictError, ResourceNotFoundError
 from src.airag.ingestion.exceptions import (
     ChunkError,
     EmbeddingError,
@@ -28,7 +43,8 @@ from src.airag.ingestion.exceptions import (
 
 logger = logging.getLogger(__name__)
 
-# Status mapping (8.1 wiring; 8.3 adds API errors; 8.5 extends across endpoints).
+# Status mapping (8.1 wiring; 8.3 adds API errors; 8.5 finalizes the audit).
+# Ordered most-specific first: the first isinstance() match wins.
 _STATUS_BY_TYPE: tuple[tuple[type[IngestionError], int], ...] = (
     (ResourceNotFoundError, 404),
     (ConflictError, 409),
@@ -44,6 +60,7 @@ _STATUS_BY_TYPE: tuple[tuple[type[IngestionError], int], ...] = (
     (EmbeddingError, 503),
     (ChunkError, 500),
     (PipelineError, 500),
+    (APIError, 500),
     (IngestionError, 500),
 )
 
@@ -82,6 +99,17 @@ def _correlation_id(request: Request) -> str | None:
     return header or None
 
 
+def _response_headers(
+    request: Request, extra: Mapping[str, str] | None = None
+) -> dict[str, str] | None:
+    """Merge the correlation ID into optional response headers."""
+    headers = dict(extra or {})
+    correlation_id = _correlation_id(request)
+    if correlation_id:
+        headers["X-Correlation-ID"] = correlation_id
+    return headers or None
+
+
 def _json_safe(value: Any) -> Any:
     """Coerce validation details into JSON-serializable values.
 
@@ -115,7 +143,7 @@ async def ingestion_error_handler(request: Request, exc: IngestionError) -> JSON
     return JSONResponse(
         status_code=status_code,
         content=error_payload(exc, status_code=status_code, correlation_id=correlation_id),
-        headers={"X-Correlation-ID": correlation_id} if correlation_id else None,
+        headers=_response_headers(request),
     )
 
 
@@ -136,7 +164,52 @@ async def request_validation_error_handler(
     return JSONResponse(
         status_code=422,
         content=payload,
-        headers={"X-Correlation-ID": correlation_id} if correlation_id else None,
+        headers=_response_headers(request),
+    )
+
+
+async def http_exception_handler(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    """Normalize framework HTTP errors (404/405/...) into the shared envelope."""
+    correlation_id = _correlation_id(request)
+    payload = {
+        "error": {
+            "type": type(exc).__name__,
+            "message": str(exc.detail),
+            "status_code": exc.status_code,
+            **({"correlation_id": correlation_id} if correlation_id else {}),
+        }
+    }
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=payload,
+        headers=_response_headers(request, exc.headers),
+    )
+
+
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Return the shared 500 envelope for unexpected (non-domain) failures.
+
+    The exception message is not exposed to clients; the correlation ID links
+    the response to the logged traceback.
+    """
+    correlation_id = _correlation_id(request)
+    logger.exception(
+        "api.unhandled_error", extra={"error_type": type(exc).__name__}
+    )
+    payload = {
+        "error": {
+            "type": type(exc).__name__,
+            "message": "Internal server error",
+            "status_code": 500,
+            **({"correlation_id": correlation_id} if correlation_id else {}),
+        }
+    }
+    return JSONResponse(
+        status_code=500,
+        content=payload,
+        headers=_response_headers(request),
     )
 
 
@@ -144,3 +217,5 @@ def register_exception_handlers(app: FastAPI) -> None:
     """Register API exception handlers on an app."""
     app.add_exception_handler(IngestionError, ingestion_error_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, request_validation_error_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(Exception, unhandled_exception_handler)

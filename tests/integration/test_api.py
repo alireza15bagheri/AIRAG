@@ -235,6 +235,57 @@ class TestErrorHandlers:
         assert isinstance(body["error"]["details"], list)
         assert "correlation_id" in body["error"]
 
+    def test_http_exception_envelope_for_unknown_route(self, tmp_path: Path) -> None:
+        client = make_client(tmp_path)
+
+        response = client.get("/does-not-exist", headers={"X-Correlation-ID": "cid-404"})
+
+        assert response.status_code == 404
+        body = response.json()
+        assert body["error"] == {
+            "type": "HTTPException",
+            "message": "Not Found",
+            "status_code": 404,
+            "correlation_id": "cid-404",
+        }
+        assert response.headers["x-correlation-id"] == "cid-404"
+
+    def test_method_not_allowed_envelope_preserves_allow_header(
+        self, tmp_path: Path
+    ) -> None:
+        app = create_app(make_settings(tmp_path))
+
+        @app.get("/only-get")
+        async def only_get() -> dict[str, str]:
+            return {"ok": "yes"}
+
+        response = TestClient(app).post("/only-get")
+
+        assert response.status_code == 405
+        body = response.json()
+        assert body["error"]["type"] == "HTTPException"
+        assert body["error"]["status_code"] == 405
+        assert "GET" in response.headers["allow"]
+
+    def test_unhandled_exception_returns_500_envelope(self, tmp_path: Path) -> None:
+        app = create_app(make_settings(tmp_path))
+
+        @app.get("/boom-unhandled")
+        async def boom_unhandled() -> None:
+            raise RuntimeError("kaboom")
+
+        client = TestClient(app, raise_server_exceptions=False)
+        response = client.get("/boom-unhandled", headers={"X-Correlation-ID": "cid-500"})
+
+        assert response.status_code == 500
+        assert response.json()["error"] == {
+            "type": "RuntimeError",
+            "message": "Internal server error",
+            "status_code": 500,
+            "correlation_id": "cid-500",
+        }
+        assert response.headers["x-correlation-id"] == "cid-500"
+
     def test_status_for_exception_fallback(self) -> None:
         class Weird(IngestionError):
             pass
@@ -267,6 +318,43 @@ class TestErrorHandlers:
     def test_error_payload_omits_missing_correlation_id(self) -> None:
         payload = error_payload(ValidationError("x"), status_code=422, correlation_id=None)
         assert payload == {"error": {"type": "ValidationError", "message": "x", "status_code": 422}}
+
+
+class TestStatusMapping:
+    @pytest.mark.parametrize(
+        ("exc", "expected"),
+        [
+            (ResourceNotFoundError("missing", resource_id="x"), 404),
+            (ConflictError("busy"), 409),
+            (APIError("api failed"), 500),
+            (ValidationError("bad input"), 422),
+            (UnsupportedFormatError("nope", source_path="x.bin"), 422),
+            (LoadError("broken", source_path="x.pdf"), 400),
+            (UnsupportedModeError("bad mode"), 400),
+            (LLMTimeoutError("slow"), 503),
+            (LLMConnectionError("down", endpoint="http://x"), 503),
+            (LLMResponseError("bad", status_code=500), 502),
+            (GenerationError("gen failed"), 503),
+            (VectorStoreError("db down"), 503),
+            (EmbeddingError("embed failed"), 503),
+            (ChunkError("chunk failed"), 500),
+            (PipelineError("pipe failed"), 500),
+            (IngestionError("generic"), 500),
+        ],
+    )
+    def test_every_hierarchy_class_has_a_deliberate_status(
+        self, exc: IngestionError, expected: int
+    ) -> None:
+        assert status_for_exception(exc) == expected
+
+    def test_specific_rules_win_over_parent_rules(self) -> None:
+        # UnsupportedFormatError is a LoadError but is a client format error.
+        assert status_for_exception(UnsupportedFormatError("x")) == 422
+        # LLMResponseError is a GenerationError but the provider answered.
+        assert status_for_exception(LLMResponseError("x")) == 502
+        # API-specific errors stay above the generic APIError fallback.
+        assert status_for_exception(ResourceNotFoundError("x")) == 404
+        assert status_for_exception(ConflictError("x")) == 409
 
 
 class TestOpenAPI:
