@@ -162,6 +162,12 @@ class JobStore:
         with self._lock:
             self._jobs.clear()
 
+    def delete(self, job_id: str) -> JobRecord | None:
+        """Remove and return a job snapshot, or ``None`` when unknown."""
+        with self._lock:
+            record = self._jobs.pop(job_id, None)
+            return replace(record) if record is not None else None
+
     def __len__(self) -> int:
         with self._lock:
             return len(self._jobs)

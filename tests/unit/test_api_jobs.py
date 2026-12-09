@@ -158,6 +158,21 @@ class TestJobStoreLifecycle:
 
         assert len(store) == 0
 
+    def test_delete_removes_and_returns_snapshot(self) -> None:
+        store = make_store()
+        job = make_job(store)
+
+        deleted = store.delete(job.job_id)
+
+        assert deleted is not None
+        assert deleted.job_id == job.job_id
+        assert deleted.filename == "doc.txt"
+        assert store.get(job.job_id) is None
+        assert len(store) == 0
+
+    def test_delete_unknown_returns_none(self) -> None:
+        assert make_store().delete("missing") is None
+
 
 class TestJobStoreListing:
     def test_list_is_newest_first(self) -> None:

@@ -6,7 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from src.airag.api.routers.documents import _safe_filename, _stored_name, _stream_upload
+from src.airag.api.routers.documents import (
+    _remove_stored_file,
+    _safe_filename,
+    _stored_name,
+    _stream_upload,
+)
 from src.airag.ingestion.exceptions import PipelineError, ValidationError
 
 
@@ -104,3 +109,56 @@ class TestStreamUpload:
             await _stream_upload(upload, destination, max_bytes=1024)
 
         assert upload.closed
+
+
+class TestRemoveStoredFile:
+    def test_removes_file(self, tmp_path: Path) -> None:
+        upload_dir = tmp_path / "uploads"
+        upload_dir.mkdir()
+        target = upload_dir / "doc.txt"
+        target.write_bytes(b"x")
+
+        assert _remove_stored_file(str(target), upload_dir) is True
+        assert not target.exists()
+
+    def test_missing_file_returns_false(self, tmp_path: Path) -> None:
+        assert (
+            _remove_stored_file(str(tmp_path / "uploads" / "gone.txt"), tmp_path / "uploads")
+            is False
+        )
+
+    def test_rejects_paths_outside_upload_dir(self, tmp_path: Path) -> None:
+        outside = tmp_path / "outside.txt"
+        outside.write_bytes(b"x")
+
+        with pytest.raises(PipelineError, match="outside upload_dir"):
+            _remove_stored_file(str(outside), tmp_path / "uploads")
+
+        assert outside.exists()
+
+    def test_resolve_failure_is_mapped(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def boom(self: Path) -> Path:
+            raise OSError("cannot resolve")
+
+        monkeypatch.setattr(Path, "resolve", boom)
+
+        with pytest.raises(PipelineError, match="Could not resolve"):
+            _remove_stored_file(str(tmp_path / "doc.txt"), tmp_path)
+
+    def test_unlink_failure_is_mapped(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        upload_dir = tmp_path / "uploads"
+        upload_dir.mkdir()
+        target = upload_dir / "doc.txt"
+        target.write_bytes(b"x")
+
+        def boom(self: Path, missing_ok: bool = False) -> None:
+            raise OSError("locked")
+
+        monkeypatch.setattr(Path, "unlink", boom)
+
+        with pytest.raises(PipelineError, match="Could not delete"):
+            _remove_stored_file(str(target), upload_dir)

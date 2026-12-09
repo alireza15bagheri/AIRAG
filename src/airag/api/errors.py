@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from src.airag.api.exceptions import ConflictError, ResourceNotFoundError
 from src.airag.ingestion.exceptions import (
     ChunkError,
     EmbeddingError,
@@ -27,8 +28,10 @@ from src.airag.ingestion.exceptions import (
 
 logger = logging.getLogger(__name__)
 
-# Status mapping (8.1 wiring; 8.5 extends/uses it across endpoints).
+# Status mapping (8.1 wiring; 8.3 adds API errors; 8.5 extends across endpoints).
 _STATUS_BY_TYPE: tuple[tuple[type[IngestionError], int], ...] = (
+    (ResourceNotFoundError, 404),
+    (ConflictError, 409),
     (ValidationError, 422),
     (UnsupportedFormatError, 422),
     (UnsupportedModeError, 400),

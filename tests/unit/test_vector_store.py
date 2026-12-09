@@ -30,18 +30,40 @@ class FakeCollection:
         self.items: dict[str, dict[str, Any]] = {}
         self.get_calls: list[list[str]] = []
         self.upsert_calls: list[dict[str, Any]] = []
+        self.delete_calls: list[list[str]] = []
         self.fail_get = False
         self.fail_upsert = False
+        self.fail_delete = False
 
-    def get(self, ids: list[str], include: list[str] | None = None) -> dict[str, Any]:
-        self.get_calls.append(list(ids))
+    def get(
+        self,
+        ids: list[str] | None = None,
+        where: dict[str, Any] | None = None,
+        include: list[str] | None = None,
+    ) -> dict[str, Any]:
+        self.get_calls.append(list(ids) if ids is not None else [])
         if self.fail_get:
             raise RuntimeError("get exploded")
-        found = [chunk_id for chunk_id in ids if chunk_id in self.items]
+        found = [
+            chunk_id
+            for chunk_id, item in self.items.items()
+            if (ids is None or chunk_id in ids)
+            and (
+                where is None
+                or all(item["metadatas"].get(key) == value for key, value in where.items())
+            )
+        ]
         return {
             "ids": found,
             "metadatas": [self.items[chunk_id]["metadatas"] for chunk_id in found],
         }
+
+    def delete(self, ids: list[str]) -> None:
+        self.delete_calls.append(list(ids))
+        if self.fail_delete:
+            raise RuntimeError("delete exploded")
+        for chunk_id in ids:
+            self.items.pop(chunk_id, None)
 
     def upsert(
         self,
@@ -357,6 +379,58 @@ class TestDefaultClient:
 
         assert created == 1
         assert collection.count() == 1
+
+
+class TestDeleteBySource:
+    def _writer_with_items(self) -> tuple[VectorStoreWriter, FakeCollection]:
+        collection = FakeCollection()
+        writer = VectorStoreWriter(collection=collection)
+        writer.write(
+            [
+                make_chunk("alpha", 0, {"source": "a.txt"}),
+                make_chunk("beta", 1, {"source": "b.txt"}),
+                make_chunk("gamma", 2, {"source": "a.txt"}),
+            ],
+            vectors(3),
+        )
+        return writer, collection
+
+    def test_deletes_only_matching_source(self) -> None:
+        writer, collection = self._writer_with_items()
+
+        deleted = writer.delete_by_source("a.txt")
+
+        assert deleted == 2
+        assert collection.delete_calls == [["doc-hash:0", "doc-hash:2"]]
+        assert set(collection.items) == {"doc-hash:1"}
+
+    def test_unknown_source_deletes_nothing(self) -> None:
+        writer, collection = self._writer_with_items()
+
+        assert writer.delete_by_source("missing.txt") == 0
+        assert collection.delete_calls == []
+
+    @pytest.mark.parametrize("source", ["", "   ", None, 5])
+    def test_rejects_invalid_source(self, source: object) -> None:
+        writer = VectorStoreWriter(collection=FakeCollection())
+
+        with pytest.raises(IngestionError, match="source must be a non-empty string"):
+            writer.delete_by_source(source)  # type: ignore[arg-type]
+
+    def test_lookup_failure_is_wrapped(self) -> None:
+        collection = FakeCollection()
+        collection.fail_get = True
+        writer = VectorStoreWriter(collection=collection)
+
+        with pytest.raises(IngestionError, match="lookup failed"):
+            writer.delete_by_source("a.txt")
+
+    def test_delete_failure_is_wrapped(self) -> None:
+        writer, collection = self._writer_with_items()
+        collection.fail_delete = True
+
+        with pytest.raises(IngestionError, match="delete failed"):
+            writer.delete_by_source("a.txt")
 
 
 class TestIntegration:

@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     allowed_extensions: list[str] = ["pdf", "docx", "md", "txt"]
     max_file_size_mb: int = 50
     upload_dir: str = "./data/uploads"
+    # Optional JSONL dead letter queue shared by the CLI and the API.
+    dlq_path: str | None = None
 
     # Chunking
     chunk_size: int = 500

@@ -14,6 +14,7 @@ from src.airag.api.errors import (
     error_payload,
     status_for_exception,
 )
+from src.airag.api.exceptions import APIError, ConflictError, ResourceNotFoundError
 from src.airag.api.main import create_app
 from src.airag.config import Settings
 from src.airag.ingestion.exceptions import (
@@ -102,6 +103,8 @@ class TestCreateApp:
             ("allowed_extensions", [""], "allowed_extensions"),
             ("max_file_size_mb", 0, "max_file_size_mb"),
             ("max_file_size_mb", -5, "max_file_size_mb"),
+            ("dlq_path", "", "dlq_path"),
+            ("dlq_path", "   ", "dlq_path"),
         ],
     )
     def test_rejects_invalid_settings(
@@ -188,6 +191,9 @@ class TestErrorHandlers:
             (EmbeddingError("embed failed"), 503),
             (ChunkError("chunk failed"), 500),
             (PipelineError("pipe failed"), 500),
+            (ResourceNotFoundError("missing", resource_id="x"), 404),
+            (ConflictError("busy"), 409),
+            (APIError("api failed"), 500),
             (IngestionError("generic"), 500),
         ],
     )

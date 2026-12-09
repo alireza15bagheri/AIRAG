@@ -138,6 +138,30 @@ class VectorStoreWriter:
         except Exception as e:
             raise VectorStoreError(f"Vector store count failed: {e}") from e
 
+    def delete_by_source(self, source: str) -> int:
+        """Delete every chunk stored for ``source``; return the deleted count.
+
+        Chunk metadata carries the loader ``source`` path, so this is the
+        document-level cleanup primitive behind ``DELETE /documents/{job_id}``.
+        Lookup-then-delete by IDs keeps the operation portable across Chroma
+        versions and lets the caller report how many vectors were removed.
+        """
+        if not isinstance(source, str) or not source.strip():
+            raise VectorStoreError("source must be a non-empty string")
+        collection = self._get_collection()
+        try:
+            existing = collection.get(where={"source": source}, include=["metadatas"])
+        except Exception as e:
+            raise VectorStoreError(f"Vector store lookup failed: {e}") from e
+        ids = list(existing.get("ids") or [])
+        if not ids:
+            return 0
+        try:
+            collection.delete(ids=ids)
+        except Exception as e:
+            raise VectorStoreError(f"Vector store delete failed: {e}") from e
+        return len(ids)
+
     @staticmethod
     def _chunk_hash(text: str) -> str:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()

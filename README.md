@@ -9,7 +9,7 @@
 
 AIRAG (AI Retrieval-Augmented Generation) is a personal knowledge base and document question-answering system. It enables users to upload documents (PDF, Markdown, TXT, DOCX), process them into searchable chunks, and ask natural-language questions that are answered using only the information contained in the uploaded documents.
 
-**Current Status:** Phase 1 - Understanding RAG Concepts ? **Complete** | Phase 2 - Document Ingestion ? **Complete** (all steps 2.1-2.6 implemented and tested; Stage B / Phase 6 retrieval ? **Complete** - 6.1-6.5 done; Stage C / Phase 7 ? **Complete** - 7.1-7.5 done; Stage D / Phase 8 ?? **In progress** - 8.1 FastAPI app factory/health/readiness/error-handler wiring and 8.2 document upload endpoint with background ingestion jobs done, next 8.3 document/job listing endpoints). See **Complete Development Roadmap** below for the path to production readiness.
+**Current Status:** Phase 1 - Understanding RAG Concepts ? **Complete** | Phase 2 - Document Ingestion ? **Complete** (all steps 2.1-2.6 implemented and tested; Stage B / Phase 6 retrieval ? **Complete** - 6.1-6.5 done; Stage C / Phase 7 ? **Complete** - 7.1-7.5 done; Stage D / Phase 8 ?? **In progress** - 8.1 FastAPI app factory/health/readiness/error-handler wiring, 8.2 document upload with background ingestion jobs and 8.3 document/job/DLQ listing plus DELETE with vector cleanup done, next 8.4 query endpoint). See **Complete Development Roadmap** below for the path to production readiness.
 
 ---
 
@@ -33,15 +33,15 @@ AIRAG (AI Retrieval-Augmented Generation) is a personal knowledge base and docum
  
 | Feature | Status | Description |
 |---------|--------|-------------|
-| Document upload (PDF, MD, TXT, DOCX) | ðŸ”„ Partial | Loaders + factory + `POST /documents` upload endpoint (8.2); list/delete endpoints planned |
+| Document upload (PDF, MD, TXT, DOCX) | ðŸ”„ Partial | Loaders + factory + upload/list/delete endpoints (8.2-8.3); query endpoint planned |
 | Text extraction & normalization | âœ… Implemented | Metadata preserved, encoding/whitespace normalized, errors wrapped |
 | Recursive directory ingestion & CLI | âœ… Implemented | Discovery, hash deduplication, full pipeline `ingest`, JSON/human output |
 | Configurable text chunking | âœ… Implemented | Fixed-size, sentence-aware and semantic strategies; strategy comparison partly documented |
 | Embedding generation | ðŸ”„ Partial | `EmbeddingService` with batch/cache/retry; model comparison not yet implemented |
-| Vector database (ChromaDB) | ðŸ”„ Partial | Idempotent writer + retrieval service implemented; full CRUD endpoints pending |
+| Vector database (ChromaDB) | ðŸ”„ Partial | Idempotent writer + retrieval service + source-level delete cleanup implemented; query endpoints pending |
 | Semantic retrieval | âœ… Implemented | `ChromaRetriever` with top-k/thresholds/filters, query preprocessing, config factory and recall/precision/MRR evaluation |
 | LLM integration (Ollama) | ðŸ“‹ Planned | Local LLM, prompt construction, source attribution |
-| FastAPI REST API | ðŸ”„ Partial | App factory, health/readiness, error envelopes and document upload with background jobs; Q&A/status endpoints planned |
+| FastAPI REST API | ðŸ”„ Partial | App factory, health/readiness, error envelopes, document upload with background jobs, job/DLQ status and document deletion; Q&A endpoint planned |
 | Conversation history | ðŸ“‹ Planned | Multi-turn dialogue support |
 | React frontend | ðŸ“‹ Planned | Document UI, chat interface, citations |
 | Advanced RAG (reranking, hybrid search, etc.) | ðŸ“‹ Planned | Phase 10+ enhancements |
@@ -202,7 +202,7 @@ Question â†’ Embed â†’ Vector Search â†’ Retrieve Top-K â†’ 
 - [x] `ExtractedDocument` / `LoadResult` models with SHA-256 content hash and timestamps
 - [x] Recursive directory ingestion service with content deduplication
 - [x] CLI: `python -m src.airag.ingestion.cli {directory,files,extensions,ingest}`
-- [x] Unit tests/integration tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval (base, Chroma, preprocessing, evaluation, config wiring), generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate + generation service) and API app factory/health/errors, document upload/jobs (1129 passing, 1 skipped)
+- [x] Unit tests/integration tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval (base, Chroma, preprocessing, evaluation, config wiring), generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate + generation service) and API app factory/health/errors, document upload/list/delete/jobs/DLQ (1169 passing, 1 skipped)
 - [x] Chunking contract (step 2.3.1: `Chunker` / `ChunkConfig` / `Chunk`)
 - [x] Fixed-size chunking (step 2.3.2: char/token aware, page-preserving)
 - [x] Sentence-aware chunking (step 2.3.3: boundaries, abbreviations, overlap)
@@ -257,13 +257,14 @@ Question â†’ Embed â†’ Vector Search â†’ Retrieve Top-K â†’ 
 - Streaming responses ? (`answer()` non-streaming + `answer_stream()`; service in 7.5)
 - Grounding gate ? (no results / low score / empty context ? refusal with zero LLM calls)
 
-### Phase 8 ? Complete RAG API ?? *(Stage D in progress; 8.1-8.2 done)*
+### Phase 8 ? Complete RAG API ?? *(Stage D in progress; 8.1-8.3 done)*
 - [x] FastAPI application structure (app factory + settings validation)
 - [x] Health/readiness endpoints (`/healthz`, `/readyz`) and OpenAPI/Swagger docs
 - [x] Request validation + `IngestionError` -> HTTP error-handler wiring (correlation IDs)
 - [x] Document upload: `POST /documents` multipart, extension/size validation, background ingestion job records (8.2)
-- [ ] Document/job listing and query endpoints (8.3?8.5)
-- [ ] API integration tests expansion for 8.3+
+- [x] Document/job/DLQ listing and `DELETE /documents/{id}` with vector-store cleanup (8.3)
+- [ ] Query endpoint and final error-status mapping (8.4?8.5)
+- [ ] API integration tests expansion for 8.4+
 
 
 ### Phase 9 â€“ Frontend ðŸ“‹
@@ -421,7 +422,7 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 - [x] Idempotent: re-ingest same dir â†’ 0 new chunks (orchestration test + live ChromaDB smoke)
 - [x] Resume: interrupt between documents â†’ restart completes (per-document checkpoint, two-run smoke)
 - [ ] Observability: JSON logs, Prometheus metrics exposed
-- [x] Coverage ?85% unit (current: 99% ingestion, 100% API/retrieval/generation/config/prompts/context/grounding/service, 1129 tests)
+- [x] Coverage ?85% unit (current: 99% ingestion, 100% API/vector-store/retrieval/generation/config/prompts/context/grounding/service, 1169 tests)
 - [ ] Documentation: `docs/INGESTION.md` with config examples
 
 #### Step 2.3.1 decisions (resolved)
@@ -616,20 +617,28 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 5. Background failures never escape after the response: exceptions and per-file pipeline failures mark the job `failed` with the error message and a compact result summary (`files/succeeded/failed/chunks/written/updated/skipped/resumed`); successful runs mark it `succeeded`. Stored uploads are kept on failure for retry/review. Jobs are process-local, and the store is bounded by evicting the oldest terminal jobs.
 6. `create_app` now also validates `allowed_extensions` (non-empty strings) and `max_file_size_mb` (positive integer), and the 8.1 request-validation handler was made JSON-safe when FastAPI puts exception objects in `details[].ctx` (found by an empty-filename upload test).
 
-#### Next step: Stage D ? 8.3 Document and job listing endpoints
+#### Step 8.3 decisions (resolved)
 
-Add `GET /documents` and `GET /jobs/{id}` over the 8.2 job records plus DLQ entries, then `DELETE /documents/{id}` once the vector-store cleanup decision is made. Keep tests model-free by reusing the injected fake pipeline and job store.
+1. `GET /documents` lists the upload/job records (newest first) with optional `status` and `limit` (1-1000) filters, and `GET /jobs/{job_id}` returns one record. Unknown IDs raise `ResourceNotFoundError` -> 404; invalid filters raise `ValidationError` or request validation -> 422, all in the existing `{error:{type,message,status_code,correlation_id}}` envelope. `api/exceptions.py` adds `APIError`/`ResourceNotFoundError`/`ConflictError` under `IngestionError`, and `api/errors.py` owns the 404/409 mapping.
+2. `GET /documents/dlq` exposes the shared JSONL dead letter queue when `DLQ_PATH` is configured (`configured: false` with empty lists otherwise), returning entries plus pending sources. `Settings.dlq_path` is the new environment bridge, and the lazily built ingestion pipeline now receives a `DeadLetterQueue` so API ingestion failures are recorded there too.
+3. `DELETE /documents/{job_id}` treats the job ID as the document handle for this stage. It returns 404 for unknown IDs and 409 `ConflictError` while a job is queued/running, so a background task can never re-create vectors after cleanup.
+4. Vector-store cleanup decision: **implemented, not deferred**. `VectorStoreWriter.delete_by_source()` looks up chunk IDs by the `source` metadata (the stored upload path) and deletes them by ID, returning the count. `DELETE` removes vectors first, then the stored file (refusing paths outside `upload_dir`), then matching DLQ entries, then the job record; a vector failure returns 503 and leaves job/file retryable. The response is `{job_id, deleted, file_removed, vectors_deleted, dlq_entries_removed}`.
+5. `create_app(..., vector_store=None)` accepts the same injection pattern as the pipeline/job store; the real `VectorStoreWriter` is built lazily from settings on first delete (`api/deps.py`). Tests use a fake vector store, so no ChromaDB collection is opened and no model is loaded.
+
+#### Next step: Stage D ? 8.4 Query endpoint
+
+Add `POST /query` with Pydantic request/response models that run the 7.5 `GenerationService` (retrieve -> assemble -> gate -> generate) and return the answer, citations and retrieval scores. Keep tests model-free with a fake retriever and LLM client.
 ## Complete Development Roadmap (Verified Status â†’ Production Ready)
 
 ### Status legend
 
 âœ… Completed Â· ðŸ”„ Partially implemented / in progress Â· ðŸ“‹ Planned Â· ðŸš« Missing / not defined Â· âš ï¸ Needs improvement
 
-### Verified current state (2026-12-08)
+### Verified current state (2026-12-09)
 
-- Last committed snapshot: `31e3b87 feat(api): add FastAPI app factory health readiness and error handlers (step 8.1)`; Stage D step 8.2 (document upload + background ingestion jobs) is implemented in this working tree and ready to commit.
-- Tests: **1129 passing, 1 skipped**; API **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
-- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**`, `src/airag/generation/**` and `src/airag/api/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()`, generation via `create_ollama_client()`, and the Stage D API now exposes the app factory, health/readiness probes, error envelopes and multipart document upload with background ingestion job records; the frontend module does not exist yet.
+- Last committed snapshot: `31e3b87 feat(api): add FastAPI app factory health readiness and error handlers (step 8.1)`; Stage D steps 8.2 (document upload + background ingestion jobs) and 8.3 (document/job/DLQ listing + delete with vector cleanup) are implemented in this working tree and ready to commit.
+- Tests: **1169 passing, 1 skipped**; API **100%**, vector store **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
+- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**`, `src/airag/generation/**` and `src/airag/api/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()`, generation via `create_ollama_client()`, and the Stage D API now exposes the app factory, health/readiness probes, error envelopes, multipart document upload with background ingestion job records, job/DLQ listing and document deletion with vector cleanup; the frontend module does not exist yet.
 - `demo/session_1_*.py` are learning scripts with model-free self-tests; they are not production services.
 - `docs/ARCHITECTURE.md`, `DECISIONS.md`, `LEARNING_ROADMAP.md`, `RAG_CONCEPTS.md` contain substantial drafts (1,210 lines total), not placeholders. `docs/DEVELOPMENT_LOG.md` and `docs/API.md` do not exist.
 
@@ -638,8 +647,8 @@ Add `GET /documents` and `GET /jobs/{id}` over the 8.2 job records plus DLQ entr
 | Category | Items | Evidence / notes |
 |----------|-------|------------------|
 | ? Completed | Phases 0-2 (Phase 2 steps 2.1.1-2.6.4), Phase 6 steps 6.1-6.5 and Phase 7 steps 7.1-7.5 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing, evaluation harness, config-driven retriever factory, a retrying typed Ollama client with config/env wiring, validated grounded prompt/citation templates, a deduplicated token-budgeted context assembler, a zero-LLM-call grounding gate, and a streaming/non-streaming generation service; all unit-tested |
-| ?? Partial | API / frontend | Stage B and Stage C are complete; Stage D 8.1 app factory/health/readiness/error wiring and 8.2 document upload with background ingestion jobs are done, but document/job listing and query endpoints (8.3-8.5) and Stage E frontend are not started |
-| ?? Planned | FastAPI Q&A endpoints, frontend, advanced RAG, production readiness | Existing README Phases 8-11; the API package exists (8.1-8.2), frontend/advanced RAG/production work is not started |
+| ?? Partial | API / frontend | Stage B and Stage C are complete; Stage D 8.1 app factory/health/readiness/error wiring, 8.2 document upload with background ingestion jobs and 8.3 document/job/DLQ listing + delete are done, but the query endpoint (8.4-8.5) and Stage E frontend are not started |
+| ?? Planned | FastAPI Q&A endpoints, frontend, advanced RAG, production readiness | Existing README Phases 8-11; the API package exists (8.1-8.3), frontend/advanced RAG/production work is not started |
 | ðŸš« Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `Dockerfile`, `docker-compose.yml`, `scripts/`, E2E tests | Verified by file listing |
 | âš ï¸ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See â€œKnown issues and technical debtâ€ below |
 
@@ -650,7 +659,7 @@ Add `GET /documents` and `GET /jobs/{id}` over the 8.2 job records plus DLQ entr
 | A | 2.6 | Error handling, observability, failure recovery | Phase 2 ingestion (done) | âœ… Completed |
 | B | 6 | Retrieval service over stored chunks | A (errors/metrics), vector store | âœ… Completed (6.1â€“6.5) |
 | C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | ? Completed (7.1?7.5) |
-| D | 8 | FastAPI REST API exposing ingestion + Q&A | Aâ€“C | ðŸ”„ In progress (8.1-8.2) |
+| D | 8 | FastAPI REST API exposing ingestion + Q&A | Aâ€“C | ðŸ”„ In progress (8.1-8.3) |
 | E | 9 | React frontend | D | ðŸ“‹ |
 | F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | Bâ€“D + evaluation harness | ðŸ“‹ |
 | G | 11 | Production readiness (security, deploy, ops, docs) | Aâ€“E | ðŸ“‹ |
@@ -737,7 +746,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 **Implementation tasks**
 - [x] 8.1 App factory + `Settings` validation; health (`/healthz`) and readiness (`/readyz`) endpoints.
 - [x] 8.2 `POST /documents` upload: file size/type validation, stream to `upload_dir`, enqueue `IngestionPipeline.ingest` as a background task, return job ID - `api/routers/documents.py`, `api/jobs.py`, `api/deps.py`.
-- [ ] 8.3 `GET /documents` and `GET /jobs/{id}` for status/DLQ entries; `DELETE /documents/{id}` with vector-store cleanup decision.
+- [x] 8.3 `GET /documents` and `GET /jobs/{id}` for status/DLQ entries; `DELETE /documents/{id}` with vector-store cleanup decision - `api/routers/documents.py`, `api/routers/jobs.py`, `api/exceptions.py`, `VectorStoreWriter.delete_by_source()`.
 - [ ] 8.4 `POST /query`: Pydantic request/response models, call retriever + generation service, return answer + citations + scores.
 - [ ] 8.5 Error handlers mapping `IngestionError` subclasses to HTTP 400/404/409/422/503; correlation IDs from Stage A in response headers.
 - [ ] 8.6 Integration tests with `httpx.ASGITransport`; OpenAPI/Swagger at `/docs`.
@@ -836,7 +845,8 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 14. **Done -> Stage C / 7.5 generation service:** added `generation/service.py` with `GenerationAnswer` + `GenerationService` (`retrieve -> assemble -> gate -> prompt -> client`), non-streaming `answer()` and streaming `answer_stream()`, gate-first refusal with zero LLM calls, citation/provenance packaging and typed-error passthrough; 31 new tests (1011 total).
 15. **Done -> Stage D / 8.1 FastAPI app factory:** added `src/airag/api/` (`main.py` app factory + settings validation + correlation-id middleware, `errors.py` `IngestionError`/request-validation handlers, `schemas.py`, `routers/health.py` `/healthz`+`/readyz`), plus 35 integration tests (1046 total, 1 skipped).
 16. **Done -> Stage D / 8.2 document upload endpoint:** added `api/routers/documents.py` (`POST /documents` multipart upload, extension/size validation, chunked streaming to `upload_dir`, background `IngestionPipeline.ingest`), `api/jobs.py` (thread-safe bounded job registry), `api/deps.py` (request accessors + lazy real pipeline) and `JobResponse`; 83 new tests (1129 total, 1 skipped).
-17. **Now -> Stage D / 8.3 document and job listing endpoints** (`GET /documents`, `GET /jobs/{id}`, DLQ entries, then `DELETE /documents/{id}`), then 8.4-8.6 and Stage E frontend.
+17. **Done -> Stage D / 8.3 document and job endpoints:** added `GET /documents` (status/limit filters), `GET /jobs/{job_id}`, `GET /documents/dlq`, `DELETE /documents/{job_id}` with vector cleanup via `VectorStoreWriter.delete_by_source()`, `api/exceptions.py` (404/409 mapping), `vector_store` injection, `Settings.dlq_path` and DLQ wiring in the lazy pipeline; 40 new tests (1169 total, 1 skipped).
+18. **Now -> Stage D / 8.4 query endpoint** (`POST /query` over `GenerationService` with answer, citations and scores), then 8.5-8.6 and Stage E frontend.
 14. Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
 ### Known issues, risks and technical debt
@@ -851,6 +861,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 - ðŸ“‹ Open decisions needing clarification: retrieval/generation library choices, frontend stack confirmation, authentication model, deployment target, and whether to keep the learning-journey phase numbering or renumber around the implementation plan.
 - ?? The 8.2 job registry (`api/jobs.py`) is process-local: upload/job status is lost on restart and is not shared across workers. Persist it (or back it with the DLQ/vector store) when 8.3 adds job status endpoints.
 - ?? Uploads that fail ingestion are intentionally kept on disk for retry/review; there is no cleanup/retention policy yet.
+- ?? DELETE cleanup is source-path based: vectors are matched by chunk metadata `source`. Duplicate uploads of identical content share content-hash chunk IDs, so deleting one duplicate may leave vectors attributed to the other upload's source.
 
 ---
 
@@ -883,13 +894,15 @@ airag/
 ?   ?   ?   ??? __init__.py     # Public API exports
 ?   ?   ?   ??? main.py         # App factory + settings validation + middleware (8.1)
 ?   ?   ?   ??? errors.py       # IngestionError/validation -> HTTP handlers (8.1)
-?   ?   ?   ??? schemas.py      # Pydantic response/error schemas (8.1-8.2)
-?   ?   ?   ??? deps.py         # Request accessors + lazy pipeline builder (8.2)
-?   ?   ?   ??? jobs.py         # Thread-safe in-memory ingestion jobs (8.2)
+?   ?   ?   ??? schemas.py      # Pydantic response/error schemas (8.1-8.3)
+?   ?   ?   ??? exceptions.py   # APIError + 404/409 subclasses (8.3)
+?   ?   ?   ??? deps.py         # Request accessors + lazy pipeline/vector store (8.2-8.3)
+?   ?   ?   ??? jobs.py         # Thread-safe in-memory ingestion jobs (8.2-8.3)
 ?   ?   ?   ??? routers/
 ?   ?   ?       ??? __init__.py
 ?   ?   ?       ??? health.py   # /healthz + /readyz probes (8.1)
-?   ?   ?       ??? documents.py # POST /documents upload + background ingest (8.2)
+?   ?   ?       ??? documents.py # Upload/list/DLQ/delete documents (8.2-8.3)
+?   ?   ?       ??? jobs.py      # GET /jobs/{job_id} status (8.3)
 ?   ?   ??? generation/         # Phase 7 LLM generation
 ?   ?   ?   ??? __init__.py     # Public generation API re-exports
 ?   ?   ?   ??? config.py       # OllamaConfig + env/file layering (7.1)
@@ -913,8 +926,8 @@ airag/
 â”‚   â”‚       â”œâ”€â”€ vector_store.py # Batched idempotent ChromaDB upserts (2.4.2)
 â”‚   â”‚       â””â”€â”€ loaders/        # base.py, pdf.py, docx.py, markdown.py, text.py
 â”œâ”€â”€ tests/                      # Test suite (repository root, not src/tests)
-â”‚   â”œâ”€â”€ unit/                   # 1060 unit tests
-â”‚   â”œâ”€â”€ integration/            # 70 API integration tests
+â”‚   â”œâ”€â”€ unit/                   # 1074 unit tests
+â”‚   â”œâ”€â”€ integration/            # 96 API integration tests
 â”‚   â””â”€â”€ fixtures/               # queries.jsonl labelled retrieval cases
 â”œâ”€â”€ .env.example                # Environment template
 â”œâ”€â”€ .gitignore                  # Updated with ML/artifact patterns
@@ -1241,7 +1254,7 @@ Stage C is in progress (7.1â€“7.4 done), next step is 7.5 â€” generati
 | 7.2: grounded prompt/citation templates + injection-safe rendering | âœ… |
 | 7.3: deduplicated, token-budgeted context assembler | âœ… |
 | 7.4: zero-LLM-call grounding gate (no results / low score / empty context) | âœ… |
-| Unit tests (1129 passing, 1 skipped; 99% ingestion and 100% API, retrieval, generation, prompts, context, grounding, service & config coverage) | âœ… |
+| Unit tests (1169 passing, 1 skipped; 99% ingestion and 100% API, vector store, retrieval, generation, prompts, context, grounding, service & config coverage) | âœ… |
 
 > Note: the written plan contains no step "2.5.5". The service and CLI were
 > implemented against the closest real plan items (2.5.1 / 2.5.2) and are
@@ -1249,4 +1262,4 @@ Stage C is in progress (7.1â€“7.4 done), next step is 7.5 â€” generati
 
 ---
 
-**Last Updated:** 2026-12-08 | **Phase:** 1 ? Complete | **Phase 2:** ? Complete (2.1?2.6 done) | **Stage B:** ? Complete (6.1?6.5) | **Stage C:** ? Complete (7.1?7.5) | **Stage D:** ?? In progress (8.1-8.2 done), next 8.3 document/job listing. Full remaining roadmap: **Complete Development Roadmap** above.
+**Last Updated:** 2026-12-09 | **Phase:** 1 ? Complete | **Phase 2:** ? Complete (2.1?2.6 done) | **Stage B:** ? Complete (6.1?6.5) | **Stage C:** ? Complete (7.1?7.5) | **Stage D:** ?? In progress (8.1-8.3 done), next 8.4 query endpoint. Full remaining roadmap: **Complete Development Roadmap** above.

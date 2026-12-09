@@ -12,7 +12,9 @@ from src.airag.api import deps
 from src.airag.api.jobs import JobStore
 from src.airag.config import Settings
 from src.airag.ingestion.chunking.sentence import SentenceAwareChunker
+from src.airag.ingestion.dlq import DeadLetterQueue
 from src.airag.ingestion.pipeline import EmbeddingPipeline, IngestionPipeline
+from src.airag.ingestion.vector_store import VectorStoreWriter
 
 
 def make_settings(tmp_path: Path, **overrides: object) -> Settings:
@@ -91,6 +93,29 @@ class TestGetIngestionPipeline:
         assert app.state.ingestion_pipeline is fake
 
 
+class TestGetVectorStore:
+    def test_returns_injected_store(self) -> None:
+        app = FastAPI()
+        store = object()
+        app.state.vector_store = store
+
+        assert deps.get_vector_store(make_request(app)) is store
+
+    def test_creates_and_caches_real_writer(self, tmp_path: Path) -> None:
+        app = FastAPI()
+        app.state.settings = make_settings(tmp_path)
+        request = make_request(app)
+
+        first = deps.get_vector_store(request)
+        second = deps.get_vector_store(request)
+
+        assert isinstance(first, VectorStoreWriter)
+        assert first is second
+        assert app.state.vector_store is first
+        assert first.collection_name == "documents"
+        assert first.persist_directory == str(tmp_path / "chroma")
+
+
 class TestBuildIngestionPipeline:
     def test_builds_real_pipeline_without_loading_models(self, tmp_path: Path) -> None:
         pipeline = deps.build_ingestion_pipeline(make_settings(tmp_path))
@@ -98,3 +123,14 @@ class TestBuildIngestionPipeline:
         assert isinstance(pipeline, IngestionPipeline)
         assert isinstance(pipeline.chunker, SentenceAwareChunker)
         assert isinstance(pipeline.embedding_pipeline, EmbeddingPipeline)
+        assert pipeline.dlq is None
+
+    def test_wires_dlq_from_settings(self, tmp_path: Path) -> None:
+        dlq_path = tmp_path / "dlq.jsonl"
+
+        pipeline = deps.build_ingestion_pipeline(
+            make_settings(tmp_path, dlq_path=str(dlq_path))
+        )
+
+        assert isinstance(pipeline.dlq, DeadLetterQueue)
+        assert pipeline.dlq.path == dlq_path

@@ -38,9 +38,12 @@ def build_ingestion_pipeline(settings: Settings) -> Any:
 
     Construction is cheap: the embedding model loads lazily on first embed and
     the ChromaDB client on first vector-store use. The heavy work happens later
-    in the background task, never in the upload request itself.
+    in the background task, never in the upload request itself. When
+    ``dlq_path`` is configured, failed files are also recorded in the shared
+    JSONL dead letter queue.
     """
     from src.airag.ingestion.config import IngestionConfig, create_components
+    from src.airag.ingestion.dlq import DeadLetterQueue
     from src.airag.ingestion.pipeline import IngestionPipeline
     from src.airag.ingestion.service import DocumentIngestionService
 
@@ -50,7 +53,23 @@ def build_ingestion_pipeline(settings: Settings) -> Any:
         recursive=config.recursive,
         loader_options=config.loader_options,
     )
-    return IngestionPipeline(chunker, embedding_pipeline, service)
+    dlq = DeadLetterQueue(settings.dlq_path) if settings.dlq_path else None
+    return IngestionPipeline(chunker, embedding_pipeline, service, dlq=dlq)
+
+
+def get_vector_store(request: Request) -> Any:
+    """Return the app's vector store, building it from settings on demand."""
+    store = getattr(request.app.state, "vector_store", None)
+    if store is None:
+        from src.airag.ingestion.vector_store import VectorStoreWriter
+
+        settings = get_settings(request)
+        store = VectorStoreWriter(
+            collection_name=settings.chroma_collection_name,
+            persist_directory=settings.chroma_persist_dir,
+        )
+        request.app.state.vector_store = store
+    return store
 
 
 def get_ingestion_pipeline(request: Request) -> Any:
@@ -67,4 +86,5 @@ __all__ = [
     "get_ingestion_pipeline",
     "get_job_store",
     "get_settings",
+    "get_vector_store",
 ]

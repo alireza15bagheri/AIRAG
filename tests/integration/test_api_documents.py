@@ -13,10 +13,17 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from src.airag.api.jobs import JOB_FAILED, JOB_SUCCEEDED, JobStore
+from src.airag.api.jobs import (
+    JOB_FAILED,
+    JOB_QUEUED,
+    JOB_RUNNING,
+    JOB_SUCCEEDED,
+    JobStore,
+)
 from src.airag.api.main import create_app
 from src.airag.config import Settings
-from src.airag.ingestion.exceptions import LoadError, ValidationError
+from src.airag.ingestion.dlq import DeadLetterQueue, DLQEntry
+from src.airag.ingestion.exceptions import LoadError, ValidationError, VectorStoreError
 from src.airag.ingestion.pipeline import FileResult, PipelineRunResult
 
 
@@ -61,22 +68,49 @@ class FakePipeline:
         return self.result
 
 
+class FakeVectorStore:
+    """Vector-store stand-in recording source deletions."""
+
+    def __init__(self, deleted: int = 0, error: Exception | None = None) -> None:
+        self.sources: list[str] = []
+        self.deleted = deleted
+        self.error = error
+
+    def delete_by_source(self, source: str) -> int:
+        self.sources.append(source)
+        if self.error is not None:
+            raise self.error
+        return self.deleted
+
+
 def make_client(
     tmp_path: Path,
     *,
     pipeline: FakePipeline | None = None,
     job_store: JobStore | None = None,
+    vector_store: FakeVectorStore | None = None,
     raise_server_exceptions: bool = True,
     **settings_overrides: object,
-) -> tuple[TestClient, FakePipeline, JobStore]:
+) -> tuple[TestClient, FakePipeline, JobStore, FakeVectorStore]:
     fake = pipeline or FakePipeline()
     store = job_store or JobStore()
+    vectors = vector_store or FakeVectorStore()
     app = create_app(
         make_settings(tmp_path, **settings_overrides),
         ingestion_pipeline=fake,
         job_store=store,
+        vector_store=vectors,
     )
-    return TestClient(app, raise_server_exceptions=raise_server_exceptions), fake, store
+    return (
+        TestClient(app, raise_server_exceptions=raise_server_exceptions),
+        fake,
+        store,
+        vectors,
+    )
+
+
+def upload_dir(tmp_path: Path) -> Path:
+    return Path(make_settings(tmp_path).upload_dir)
 
 
 def upload(
@@ -96,7 +130,7 @@ def stored_files(upload_dir: Path) -> list[Path]:
 
 class TestUploadAccepted:
     def test_upload_persists_file_and_enqueues_ingestion(self, tmp_path: Path) -> None:
-        client, fake, store = make_client(tmp_path)
+        client, fake, store, _ = make_client(tmp_path)
         upload_dir = Path(make_settings(tmp_path).upload_dir)
 
         response = upload(client, "notes.txt", b"hello world")
@@ -133,7 +167,7 @@ class TestUploadAccepted:
         assert job.result["errors"] == []
 
     def test_upload_returns_correlation_id(self, tmp_path: Path) -> None:
-        client, _, _ = make_client(tmp_path)
+        client, _, _, _ = make_client(tmp_path)
 
         response = client.post(
             "/documents",
@@ -145,7 +179,7 @@ class TestUploadAccepted:
         assert response.headers["x-correlation-id"] == "upload-1"
 
     def test_extension_check_is_case_insensitive(self, tmp_path: Path) -> None:
-        client, _, _ = make_client(tmp_path)
+        client, _, _, _ = make_client(tmp_path)
 
         response = upload(client, "NOTES.TXT")
 
@@ -153,7 +187,7 @@ class TestUploadAccepted:
         assert response.json()["filename"] == "NOTES.TXT"
 
     def test_exact_size_limit_is_allowed(self, tmp_path: Path) -> None:
-        client, _, _ = make_client(tmp_path, max_file_size_mb=1)
+        client, _, _, _ = make_client(tmp_path, max_file_size_mb=1)
 
         response = upload(client, "big.txt", b"x" * (1024 * 1024))
 
@@ -162,7 +196,7 @@ class TestUploadAccepted:
 
     def test_upload_dir_is_created_when_missing(self, tmp_path: Path) -> None:
         nested = tmp_path / "deep" / "uploads"
-        client, _, _ = make_client(tmp_path, upload_dir=str(nested))
+        client, _, _, _ = make_client(tmp_path, upload_dir=str(nested))
 
         response = upload(client)
 
@@ -170,7 +204,7 @@ class TestUploadAccepted:
         assert stored_files(nested)
 
     def test_same_filename_twice_gets_unique_stored_paths(self, tmp_path: Path) -> None:
-        client, fake, _ = make_client(tmp_path)
+        client, fake, _, _ = make_client(tmp_path)
         upload_dir = Path(make_settings(tmp_path).upload_dir)
 
         first = upload(client)
@@ -187,7 +221,7 @@ class TestUploadAccepted:
         ["../../evil.txt", "..\\..\\evil.txt", "C:\\temp\\evil.txt"],
     )
     def test_filename_traversal_is_sanitized(self, tmp_path: Path, name: str) -> None:
-        client, _, _ = make_client(tmp_path)
+        client, _, _, _ = make_client(tmp_path)
         upload_dir = Path(make_settings(tmp_path).upload_dir)
 
         response = upload(client, name)
@@ -201,7 +235,7 @@ class TestUploadAccepted:
         assert not (tmp_path / "evil.txt").exists()
 
     def test_long_filename_is_capped_on_disk(self, tmp_path: Path) -> None:
-        client, _, _ = make_client(tmp_path)
+        client, _, _, _ = make_client(tmp_path)
         upload_dir = Path(make_settings(tmp_path).upload_dir)
         long_name = "a" * 300 + ".txt"
 
@@ -216,7 +250,7 @@ class TestUploadAccepted:
 
 class TestUploadRejected:
     def test_unsupported_extension(self, tmp_path: Path) -> None:
-        client, fake, store = make_client(tmp_path)
+        client, fake, store, _ = make_client(tmp_path)
         upload_dir = Path(make_settings(tmp_path).upload_dir)
 
         response = upload(client, "malware.exe", b"MZ")
@@ -230,7 +264,7 @@ class TestUploadRejected:
         assert not upload_dir.exists()
 
     def test_oversized_file_is_rejected_and_removed(self, tmp_path: Path) -> None:
-        client, fake, store = make_client(
+        client, fake, store, _ = make_client(
             tmp_path, max_file_size_mb=1, raise_server_exceptions=False
         )
         upload_dir = Path(make_settings(tmp_path).upload_dir)
@@ -247,7 +281,7 @@ class TestUploadRejected:
         assert stored_files(upload_dir) == []
 
     def test_empty_file_is_rejected_and_removed(self, tmp_path: Path) -> None:
-        client, fake, store = make_client(tmp_path)
+        client, fake, store, _ = make_client(tmp_path)
         upload_dir = Path(make_settings(tmp_path).upload_dir)
 
         response = upload(client, "empty.txt", b"")
@@ -263,7 +297,7 @@ class TestUploadRejected:
         # Multipart parses an empty filename as a plain form field, so FastAPI
         # rejects it before the endpoint runs - and the envelope must stay
         # JSON-serializable even though ctx carries a ValueError.
-        client, fake, _ = make_client(tmp_path)
+        client, fake, _, _ = make_client(tmp_path)
 
         response = upload(client, "", b"data")
 
@@ -275,7 +309,7 @@ class TestUploadRejected:
         assert fake.calls == []
 
     def test_blank_filename_is_rejected(self, tmp_path: Path) -> None:
-        client, fake, _ = make_client(tmp_path)
+        client, fake, _, _ = make_client(tmp_path)
 
         response = upload(client, "   ", b"data")
 
@@ -285,7 +319,7 @@ class TestUploadRejected:
         assert fake.calls == []
 
     def test_missing_file_field_uses_validation_envelope(self, tmp_path: Path) -> None:
-        client, _, _ = make_client(tmp_path)
+        client, _, _, _ = make_client(tmp_path)
 
         response = client.post("/documents")
 
@@ -298,7 +332,7 @@ class TestUploadRejected:
     def test_upload_dir_conflict_maps_to_pipeline_error(self, tmp_path: Path) -> None:
         blocker = tmp_path / "uploads"
         blocker.write_text("not a dir", encoding="utf-8")
-        client, fake, _ = make_client(tmp_path, raise_server_exceptions=False)
+        client, fake, _, _ = make_client(tmp_path, raise_server_exceptions=False)
 
         response = upload(client)
 
@@ -312,7 +346,7 @@ class TestUploadRejected:
 class TestBackgroundJob:
     def test_pipeline_exception_marks_job_failed(self, tmp_path: Path) -> None:
         fake = FakePipeline(error=LoadError("broken PDF"))
-        client, _, store = make_client(tmp_path, pipeline=fake)
+        client, _, store, _ = make_client(tmp_path, pipeline=fake)
 
         response = upload(client, "broken.pdf", b"%PDF-broken")
 
@@ -328,7 +362,7 @@ class TestBackgroundJob:
 
     def test_unexpected_exception_marks_job_failed(self, tmp_path: Path) -> None:
         fake = FakePipeline(error=RuntimeError("boom"))
-        client, _, store = make_client(tmp_path, pipeline=fake)
+        client, _, store, _ = make_client(tmp_path, pipeline=fake)
 
         response = upload(client)
 
@@ -346,7 +380,7 @@ class TestBackgroundJob:
                 FileResult(source="doc", success=False, error="LoadError: corrupted")
             ],
         )
-        client, _, store = make_client(tmp_path, pipeline=FakePipeline(result=result))
+        client, _, store, _ = make_client(tmp_path, pipeline=FakePipeline(result=result))
 
         response = upload(client)
 
@@ -361,12 +395,224 @@ class TestBackgroundJob:
         assert job.result["failed"] == 1
 
 
+class TestDocumentListing:
+    def test_empty_list(self, tmp_path: Path) -> None:
+        client, _, _, _ = make_client(tmp_path)
+
+        response = client.get("/documents")
+
+        assert response.status_code == 200
+        assert response.json() == {"documents": [], "total": 0}
+
+    def test_lists_newest_first_with_filter_and_limit(self, tmp_path: Path) -> None:
+        client, _, _, _ = make_client(tmp_path)
+        first = upload(client, "first.txt", b"one").json()
+        second = upload(client, "second.txt", b"two").json()
+
+        body = client.get("/documents").json()
+
+        assert [doc["job_id"] for doc in body["documents"]] == [
+            second["job_id"],
+            first["job_id"],
+        ]
+        assert body["total"] == 2
+
+        filtered = client.get("/documents", params={"status": "succeeded"}).json()
+        assert filtered["total"] == 2
+
+        limited = client.get("/documents", params={"limit": 1}).json()
+        assert [doc["job_id"] for doc in limited["documents"]] == [second["job_id"]]
+
+    @pytest.mark.parametrize(
+        "params", [{"status": "bogus"}, {"limit": 0}, {"limit": 1001}]
+    )
+    def test_invalid_query_params(self, tmp_path: Path, params: dict[str, object]) -> None:
+        client, _, _, _ = make_client(tmp_path)
+
+        response = client.get("/documents", params=params)
+
+        assert response.status_code == 422
+        assert "error" in response.json()
+
+
+class TestJobStatus:
+    def test_get_job(self, tmp_path: Path) -> None:
+        client, _, _, _ = make_client(tmp_path)
+        job_id = upload(client).json()["job_id"]
+
+        response = client.get(f"/jobs/{job_id}")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["job_id"] == job_id
+        assert body["status"] == JOB_SUCCEEDED
+        assert body["result"]["written"] == 2
+
+    def test_unknown_job_is_404(self, tmp_path: Path) -> None:
+        client, _, _, _ = make_client(tmp_path)
+
+        response = client.get(
+            "/jobs/missing", headers={"X-Correlation-ID": "job-404"}
+        )
+
+        assert response.status_code == 404
+        error = response.json()["error"]
+        assert error["type"] == "ResourceNotFoundError"
+        assert "missing" in error["message"]
+        assert error["status_code"] == 404
+        assert error["correlation_id"] == "job-404"
+
+
+class TestDLQListing:
+    def test_unconfigured_returns_empty(self, tmp_path: Path) -> None:
+        client, _, _, _ = make_client(tmp_path)
+
+        response = client.get("/documents/dlq")
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "configured": False,
+            "entries": [],
+            "total": 0,
+            "pending_sources": [],
+        }
+
+    def test_entries_and_pending_sources(self, tmp_path: Path) -> None:
+        dlq_path = tmp_path / "dlq.jsonl"
+        dlq = DeadLetterQueue(dlq_path)
+        dlq.append(DLQEntry(source="a.pdf", error="LoadError: broken"))
+        dlq.append(DLQEntry(source="a.pdf", error="LoadError: broken"))  # deduplicated
+        dlq.append(DLQEntry(source="b.txt", error="EmbeddingError: down"))
+        client, _, _, _ = make_client(tmp_path, dlq_path=str(dlq_path))
+
+        body = client.get("/documents/dlq").json()
+
+        assert body["configured"] is True
+        assert body["total"] == 2
+        assert [entry["source"] for entry in body["entries"]] == ["a.pdf", "b.txt"]
+        assert body["pending_sources"] == ["a.pdf", "b.txt"]
+        assert body["entries"][0]["error_type"] == "LoadError"
+
+
+class TestDeleteDocument:
+    def test_unknown_job_is_404(self, tmp_path: Path) -> None:
+        client, _, _, _ = make_client(tmp_path)
+
+        response = client.delete("/documents/missing")
+
+        assert response.status_code == 404
+        assert response.json()["error"]["type"] == "ResourceNotFoundError"
+
+    @pytest.mark.parametrize("job_status", [JOB_QUEUED, JOB_RUNNING])
+    def test_active_job_is_409(
+        self, tmp_path: Path, job_status: str
+    ) -> None:
+        stored = upload_dir(tmp_path) / "doc.txt"
+        stored.parent.mkdir(parents=True)
+        stored.write_bytes(b"x")
+        store = JobStore()
+        job = store.create(filename="doc.txt", stored_path=str(stored), size_bytes=1)
+        if job_status == JOB_RUNNING:
+            store.mark_running(job.job_id)
+        client, _, _, _ = make_client(tmp_path, job_store=store)
+
+        response = client.delete(f"/documents/{job.job_id}")
+
+        assert response.status_code == 409
+        assert response.json()["error"]["type"] == "ConflictError"
+        assert store.get(job.job_id) is not None
+        assert stored.exists()
+
+    def test_completed_job_removes_file_vectors_dlq_and_record(
+        self, tmp_path: Path
+    ) -> None:
+        dlq_path = tmp_path / "dlq.jsonl"
+        vectors = FakeVectorStore(deleted=3)
+        client, _, store, _ = make_client(
+            tmp_path, dlq_path=str(dlq_path), vector_store=vectors
+        )
+        job_id = upload(client).json()["job_id"]
+        job = store.get(job_id)
+        assert job is not None
+        stored = Path(job.stored_path)
+        assert stored.is_file()
+        DeadLetterQueue(dlq_path).append(
+            DLQEntry(source=str(stored), error="LoadError: x")
+        )
+
+        response = client.delete(f"/documents/{job_id}")
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "job_id": job_id,
+            "deleted": True,
+            "file_removed": True,
+            "vectors_deleted": 3,
+            "dlq_entries_removed": 1,
+        }
+        assert vectors.sources == [str(stored)]
+        assert not stored.exists()
+        assert store.get(job_id) is None
+        assert DeadLetterQueue(dlq_path).entries() == []
+        assert client.delete(f"/documents/{job_id}").status_code == 404
+
+    def test_missing_stored_file_is_reported(self, tmp_path: Path) -> None:
+        store = JobStore()
+        job = store.create(
+            filename="gone.txt",
+            stored_path=str(upload_dir(tmp_path) / "gone.txt"),
+            size_bytes=1,
+        )
+        store.mark_succeeded(job.job_id)
+        client, _, _, _ = make_client(tmp_path, job_store=store)
+
+        response = client.delete(f"/documents/{job.job_id}")
+
+        assert response.status_code == 200
+        assert response.json()["file_removed"] is False
+
+    def test_refuses_to_delete_outside_upload_dir(self, tmp_path: Path) -> None:
+        outside = tmp_path / "outside.txt"
+        outside.write_bytes(b"x")
+        store = JobStore()
+        job = store.create(filename="outside.txt", stored_path=str(outside), size_bytes=1)
+        store.mark_succeeded(job.job_id)
+        client, _, _, _ = make_client(
+            tmp_path, job_store=store, raise_server_exceptions=False
+        )
+
+        response = client.delete(f"/documents/{job.job_id}")
+
+        assert response.status_code == 500
+        assert response.json()["error"]["type"] == "PipelineError"
+        assert outside.exists()
+        assert store.get(job.job_id) is not None
+
+    def test_vector_failure_keeps_job_and_file(self, tmp_path: Path) -> None:
+        vectors = FakeVectorStore(error=VectorStoreError("db down"))
+        client, _, store, _ = make_client(
+            tmp_path, vector_store=vectors, raise_server_exceptions=False
+        )
+        job_id = upload(client).json()["job_id"]
+        job = store.get(job_id)
+        assert job is not None
+        stored = Path(job.stored_path)
+
+        response = client.delete(f"/documents/{job_id}")
+
+        assert response.status_code == 503
+        assert response.json()["error"]["type"] == "VectorStoreError"
+        assert store.get(job_id) is not None
+        assert stored.exists()
+
+
 class TestAppWiring:
     def test_default_job_store_is_created(self, tmp_path: Path) -> None:
         app = create_app(make_settings(tmp_path))
 
         assert isinstance(app.state.job_store, JobStore)
         assert app.state.ingestion_pipeline is None
+        assert app.state.vector_store is None
 
     def test_injected_job_store_is_reused(self, tmp_path: Path) -> None:
         store = JobStore()
@@ -382,6 +628,10 @@ class TestAppWiring:
     def test_rejects_invalid_job_store(self, tmp_path: Path) -> None:
         with pytest.raises(ValidationError, match="job_store"):
             create_app(make_settings(tmp_path), job_store=object())  # type: ignore[arg-type]
+
+    def test_rejects_invalid_vector_store(self, tmp_path: Path) -> None:
+        with pytest.raises(ValidationError, match="vector_store"):
+            create_app(make_settings(tmp_path), vector_store=object())
 
     def test_real_pipeline_is_built_lazily(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -400,12 +650,16 @@ class TestAppWiring:
         assert app.state.ingestion_pipeline is fake
 
     def test_openapi_contains_documents_endpoint(self, tmp_path: Path) -> None:
-        client, _, _ = make_client(tmp_path)
+        client, _, _, _ = make_client(tmp_path)
 
         schema = client.get("/openapi.json").json()
 
         assert "/documents" in schema["paths"]
         assert "post" in schema["paths"]["/documents"]
+        assert "get" in schema["paths"]["/documents"]
+        assert "delete" in schema["paths"]["/documents/{job_id}"]
+        assert "get" in schema["paths"]["/documents/dlq"]
+        assert "get" in schema["paths"]["/jobs/{job_id}"]
         request_ref = schema["paths"]["/documents"]["post"]["requestBody"]["content"][
             "multipart/form-data"
         ]["schema"]
