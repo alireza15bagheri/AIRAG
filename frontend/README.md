@@ -32,11 +32,14 @@ PYTHONPATH=src python -m uvicorn "src.airag.api.main:app" --reload
 
 ```
 src/
-├── api/            # typed client + Stage D schema types
-│   ├── client.ts   # ApiClient / ApiError / apiClient singleton
-│   ├── types.ts    # mirrors src/airag/api/schemas.py
+├── api/              # typed client + Stage D schema types
+│   ├── client.ts     # ApiClient / ApiError / apiClient singleton
+│   ├── types.ts      # mirrors src/airag/api/schemas.py
 │   └── index.ts
-├── App.tsx         # scaffold shell (health check demo)
+├── components/       # UploadForm, DocumentList
+├── hooks/            # useIngestionJobs (list/upload/delete + polling)
+├── lib/              # formatBytes / formatTimestamp
+├── App.tsx           # ingestion dashboard shell
 ├── App.test.tsx
 ├── main.tsx
 └── index.css

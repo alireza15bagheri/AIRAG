@@ -70,6 +70,15 @@ export interface ApiClientOptions {
   fetchImpl?: typeof fetch;
 }
 
+export interface UploadOptions {
+  /**
+   * Byte-level upload progress (0..1 fractions of ``total``). Requires
+   * ``XMLHttpRequest``; without it (or without this callback) the upload uses
+   * plain ``fetch`` and only the resulting job status is observable.
+   */
+  onProgress?: (loaded: number, total: number) => void;
+}
+
 function resolveBaseUrl(explicit?: string): string {
   const configured = explicit ?? import.meta.env?.VITE_API_BASE_URL;
   const baseUrl = configured?.trim() ? configured : DEFAULT_API_BASE_URL;
@@ -126,7 +135,10 @@ export class ApiClient {
   }
 
   /** POST /documents - upload a file for background ingestion. */
-  uploadDocument(file: Blob, filename?: string): Promise<JobResponse> {
+  uploadDocument(file: Blob, filename?: string, options: UploadOptions = {}): Promise<JobResponse> {
+    if (options.onProgress && typeof XMLHttpRequest !== "undefined") {
+      return this.uploadWithProgress(file, filename, options.onProgress);
+    }
     const form = new FormData();
     if (filename === undefined) {
       form.append("file", file);
@@ -134,6 +146,59 @@ export class ApiClient {
       form.append("file", file, filename);
     }
     return this.request<JobResponse>("/documents", { method: "POST", body: form });
+  }
+
+  /** Upload via XHR so the browser can report byte-level progress. */
+  private uploadWithProgress(
+    file: Blob,
+    filename: string | undefined,
+    onProgress: (loaded: number, total: number) => void,
+  ): Promise<JobResponse> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${this.baseUrl}/documents`);
+      xhr.upload.addEventListener("progress", (event) => {
+        if (event.lengthComputable) {
+          onProgress(event.loaded, event.total);
+        }
+      });
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(JSON.parse(xhr.responseText) as JobResponse);
+          } catch {
+            reject(new ApiError("Invalid JSON response", { status: xhr.status }));
+          }
+          return;
+        }
+        let body: ErrorResponse | undefined;
+        try {
+          body = JSON.parse(xhr.responseText) as ErrorResponse;
+        } catch {
+          body = undefined;
+        }
+        const error = body?.error;
+        reject(
+          new ApiError(error?.message ?? `Request failed with status ${xhr.status}`, {
+            status: error?.status_code ?? xhr.status,
+            type: error?.type,
+            correlationId:
+              error?.correlation_id ??
+              xhr.getResponseHeader("x-correlation-id") ??
+              undefined,
+            details: error?.details,
+          }),
+        );
+      };
+      xhr.onerror = () => reject(new ApiError("Network error during upload", { status: 0 }));
+      const form = new FormData();
+      if (filename === undefined) {
+        form.append("file", file);
+      } else {
+        form.append("file", file, filename);
+      }
+      xhr.send(form);
+    });
   }
 
   /** GET /documents/dlq - shared dead letter queue. */
