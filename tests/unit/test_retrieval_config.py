@@ -23,8 +23,10 @@ from src.airag.retrieval import (
     BM25Retriever,
     ChromaBM25Retriever,
     ChromaRetriever,
+    CrossEncoderReranker,
     HybridRetriever,
     QueryPreprocessor,
+    RerankingRetriever,
     RetrievalResult,
     Retriever,
     create_preprocessor,
@@ -82,6 +84,28 @@ class FakeClient:
         return self.collection
 
 
+class FakeReranker:
+    def __init__(self, *, reverse: bool = False) -> None:
+        self.reverse = reverse
+        self.calls: list[dict[str, Any]] = []
+
+    def rerank(
+        self,
+        query: str,
+        results: list[RetrievalResult],
+        top_k: int = 5,
+    ) -> list[RetrievalResult]:
+        self.calls.append(
+            {
+                "query": query,
+                "ids": [result.chunk_id for result in results],
+                "top_k": top_k,
+            }
+        )
+        ordered = list(reversed(results)) if self.reverse else list(results)
+        return ordered[:top_k]
+
+
 class TestRetrievalFields:
     def test_defaults(self) -> None:
         config = IngestionConfig()
@@ -94,6 +118,10 @@ class TestRetrievalFields:
         assert config.hybrid_dense_weight == 0.7
         assert config.hybrid_sparse_weight == 0.3
         assert config.hybrid_candidate_multiplier == 3
+        assert config.enable_reranking is False
+        assert config.reranker_model == "cross-encoder/ms-marco-MiniLM-L-6-v2"
+        assert config.reranker_candidate_multiplier == 3
+        assert config.reranker_batch_size == 32
         assert config.generation == {}
 
     def test_generation_section_round_trips(self) -> None:
@@ -124,6 +152,10 @@ class TestRetrievalFields:
             hybrid_dense_weight=0.6,
             hybrid_sparse_weight=0.4,
             hybrid_candidate_multiplier=2,
+            enable_reranking=True,
+            reranker_model="fake-cross-encoder",
+            reranker_candidate_multiplier=4,
+            reranker_batch_size=8,
         )
 
         rebuilt = IngestionConfig(**config.to_dict())
@@ -153,6 +185,15 @@ class TestRetrievalFields:
             ({"hybrid_candidate_multiplier": 0}, "positive integer"),
             ({"hybrid_candidate_multiplier": True}, "positive integer"),
             ({"hybrid_candidate_multiplier": 1.5}, "positive integer"),
+            ({"enable_reranking": "yes"}, "enable_reranking must be a boolean"),
+            ({"reranker_model": ""}, "reranker_model must be a non-empty"),
+            ({"reranker_model": 1}, "reranker_model must be a non-empty"),
+            ({"reranker_candidate_multiplier": 0}, "positive integer"),
+            ({"reranker_candidate_multiplier": True}, "positive integer"),
+            ({"reranker_candidate_multiplier": 1.5}, "positive integer"),
+            ({"reranker_batch_size": 0}, "positive integer"),
+            ({"reranker_batch_size": True}, "positive integer"),
+            ({"reranker_batch_size": 1.5}, "positive integer"),
         ],
     )
     def test_validation(self, values: dict[str, Any], message: str) -> None:
@@ -178,6 +219,10 @@ class TestFromSettings:
             hybrid_dense_weight=0.8,
             hybrid_sparse_weight=0.2,
             hybrid_candidate_multiplier=4,
+            enable_reranking=True,
+            reranker_model="env-cross-encoder",
+            reranker_candidate_multiplier=5,
+            reranker_batch_size=16,
         )
 
         config = IngestionConfig.from_settings(settings)
@@ -197,6 +242,10 @@ class TestFromSettings:
         assert config.hybrid_dense_weight == 0.8
         assert config.hybrid_sparse_weight == 0.2
         assert config.hybrid_candidate_multiplier == 4
+        assert config.enable_reranking is True
+        assert config.reranker_model == "env-cross-encoder"
+        assert config.reranker_candidate_multiplier == 5
+        assert config.reranker_batch_size == 16
 
     def test_unmapped_strategy_is_passed_through(self) -> None:
         config = IngestionConfig.from_settings(
@@ -258,6 +307,10 @@ class TestLayeredLoading:
         assert config.hybrid_dense_weight == 0.7
         assert config.hybrid_sparse_weight == 0.3
         assert config.hybrid_candidate_multiplier == 3
+        assert config.enable_reranking is False
+        assert config.reranker_model == "cross-encoder/ms-marco-MiniLM-L-6-v2"
+        assert config.reranker_candidate_multiplier == 3
+        assert config.reranker_batch_size == 32
 
     def test_sample_config_carries_generation_section(self) -> None:
         config = load_config(Path("config/ingestion.yaml"))
@@ -428,6 +481,107 @@ class TestHybridFactory:
                 embedder=FakeEmbedder(),
                 collection=FakeCollection(),
                 strategy="lexical",
+            )
+
+
+class TestRerankingFactory:
+    def test_reranking_is_disabled_by_default(self) -> None:
+        retriever = create_retriever(
+            IngestionConfig(),
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+        )
+
+        assert isinstance(retriever, ChromaRetriever)
+        assert not isinstance(retriever, RerankingRetriever)
+
+    def test_config_enables_reranking_with_configured_defaults(self) -> None:
+        config = IngestionConfig(
+            retrieval_top_k=4,
+            enable_reranking=True,
+            reranker_model="fake-cross-encoder",
+            reranker_candidate_multiplier=2,
+            reranker_batch_size=8,
+        )
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+        )
+
+        assert isinstance(retriever, RerankingRetriever)
+        assert isinstance(retriever.base_retriever, ChromaRetriever)
+        assert isinstance(retriever.reranker, CrossEncoderReranker)
+        assert retriever.reranker.model_name == "fake-cross-encoder"
+        assert retriever.reranker.batch_size == 8
+        assert retriever.candidate_multiplier == 2
+        assert retriever.default_top_k == 4
+
+    def test_injected_reranker_is_used(self) -> None:
+        reranker = FakeReranker()
+        config = IngestionConfig(enable_reranking=True)
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            reranker=reranker,
+        )
+
+        assert retriever.reranker is reranker
+
+    def test_reranking_override_wraps_a_dense_retriever(self) -> None:
+        reranker = FakeReranker(reverse=True)
+        retriever = create_retriever(
+            IngestionConfig(retrieval_top_k=2),
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            reranker=reranker,
+            enable_reranking=True,
+        )
+
+        assert isinstance(retriever, RerankingRetriever)
+        results = retriever.retrieve("alpha", top_k=2)
+
+        assert [result.chunk_id for result in results] == ["b:0", "a:0"]
+        assert reranker.calls[0]["top_k"] == 2
+
+    def test_override_disables_configured_reranking(self) -> None:
+        retriever = create_retriever(
+            IngestionConfig(enable_reranking=True),
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            enable_reranking=False,
+        )
+
+        assert isinstance(retriever, ChromaRetriever)
+        assert not isinstance(retriever, RerankingRetriever)
+
+    def test_hybrid_strategy_can_be_reranked(self) -> None:
+        config = IngestionConfig(
+            retrieval_strategy="hybrid",
+            enable_reranking=True,
+        )
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            reranker=FakeReranker(),
+        )
+
+        assert isinstance(retriever, RerankingRetriever)
+        assert isinstance(retriever.base_retriever, HybridRetriever)
+
+    @pytest.mark.parametrize("value", ["yes", 1])
+    def test_invalid_reranking_override_is_rejected(self, value: Any) -> None:
+        with pytest.raises(ValidationError, match="enable_reranking"):
+            create_retriever(
+                IngestionConfig(),
+                embedder=FakeEmbedder(),
+                collection=FakeCollection(),
+                enable_reranking=value,
             )
 
 

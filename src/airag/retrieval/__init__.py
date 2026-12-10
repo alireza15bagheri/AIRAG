@@ -13,6 +13,11 @@ from src.airag.retrieval.chroma import ChromaRetriever
 from src.airag.retrieval.factory import create_preprocessor, create_retriever
 from src.airag.retrieval.hybrid import HybridRetriever
 from src.airag.retrieval.preprocessing import QueryPreprocessor
+from src.airag.retrieval.reranking import (
+    CrossEncoderReranker,
+    Reranker,
+    RerankingRetriever,
+)
 
 _EVALUATION_NAMES = frozenset(
     {
@@ -43,8 +48,11 @@ __all__ = [
     "BM25Retriever",
     "ChromaBM25Retriever",
     "ChromaRetriever",
+    "CrossEncoderReranker",
     "HybridRetriever",
     "QueryPreprocessor",
+    "Reranker",
+    "RerankingRetriever",
     "create_preprocessor",
     "create_retriever",
     "DEFAULT_K",

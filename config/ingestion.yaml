@@ -25,6 +25,12 @@ hybrid_dense_weight: 0.7    # relative weight for normalized dense scores
 hybrid_sparse_weight: 0.3   # relative weight for normalized BM25 scores
 hybrid_candidate_multiplier: 3  # candidate depth = top_k * this value
 
+# Cross-encoder reranking (step 10.2) - disabled by default
+enable_reranking: false
+reranker_model: cross-encoder/ms-marco-MiniLM-L-6-v2
+reranker_candidate_multiplier: 3  # rerank candidates = top_k * this value
+reranker_batch_size: 32
+
 # Dead letter queue: append failed files to this JSONL file (null disables it)
 dlq_path: .airag_dlq.jsonl
 

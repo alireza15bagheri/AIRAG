@@ -48,6 +48,10 @@ class IngestionConfig:
         hybrid_dense_weight: Weight for normalized dense scores in hybrid mode.
         hybrid_sparse_weight: Weight for normalized BM25 scores in hybrid mode.
         hybrid_candidate_multiplier: Candidate depth relative to ``top_k``.
+        enable_reranking: Whether to rerank deduplicated candidates (10.2).
+        reranker_model: Cross-encoder model name used for reranking.
+        reranker_candidate_multiplier: Rerank candidate depth relative to ``top_k``.
+        reranker_batch_size: Query/chunk pairs per cross-encoder batch.
         generation: Nested LLM settings (step 7.1). Kept as a plain mapping so
             one YAML file can carry both pipeline and generation settings;
             ``OllamaConfig.from_mapping`` validates it.
@@ -73,6 +77,10 @@ class IngestionConfig:
     hybrid_dense_weight: float = 0.7
     hybrid_sparse_weight: float = 0.3
     hybrid_candidate_multiplier: int = 3
+    enable_reranking: bool = False
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    reranker_candidate_multiplier: int = 3
+    reranker_batch_size: int = 32
     generation: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -161,6 +169,23 @@ class IngestionConfig:
             raise ValidationError(
                 "hybrid_candidate_multiplier must be a positive integer"
             )
+        if not isinstance(self.enable_reranking, bool):
+            raise ValidationError("enable_reranking must be a boolean")
+        if (
+            not isinstance(self.reranker_model, str)
+            or not self.reranker_model.strip()
+        ):
+            raise ValidationError("reranker_model must be a non-empty string")
+        for name, value in (
+            ("reranker_candidate_multiplier", self.reranker_candidate_multiplier),
+            ("reranker_batch_size", self.reranker_batch_size),
+        ):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or value <= 0
+            ):
+                raise ValidationError(f"{name} must be a positive integer")
         if not isinstance(self.generation, dict):
             raise ValidationError("generation must be a mapping")
         if any(not isinstance(key, str) for key in self.generation):
@@ -206,6 +231,16 @@ class IngestionConfig:
             hybrid_candidate_multiplier=getattr(
                 settings, "hybrid_candidate_multiplier", 3
             ),
+            enable_reranking=getattr(settings, "enable_reranking", False),
+            reranker_model=getattr(
+                settings,
+                "reranker_model",
+                "cross-encoder/ms-marco-MiniLM-L-6-v2",
+            ),
+            reranker_candidate_multiplier=getattr(
+                settings, "reranker_candidate_multiplier", 3
+            ),
+            reranker_batch_size=getattr(settings, "reranker_batch_size", 32),
         )
 
     def to_dict(self) -> dict[str, Any]:

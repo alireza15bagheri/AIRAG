@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     hybrid_dense_weight: float = 0.7
     hybrid_sparse_weight: float = 0.3
     hybrid_candidate_multiplier: int = 3
+    # Cross-encoder reranking (step 10.2); disabled by default.
+    enable_reranking: bool = False
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    reranker_candidate_multiplier: int = 3
+    reranker_batch_size: int = 32
 
     # LLM (Ollama) - bridged by OllamaConfig.from_settings() (step 7.1)
     ollama_base_url: str = "http://localhost:11434"
