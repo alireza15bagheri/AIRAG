@@ -42,8 +42,12 @@ describe('ConversationHistory', () => {
     expect(
       screen.getByRole('heading', { name: 'History' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('No conversation history yet.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
+    expect(
+      screen.getByText('No conversation history yet. Answers you ask will appear here.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Clear conversation history' }),
+    ).not.toBeInTheDocument()
   })
 
   it('lists entries newest first with timestamps and active state', () => {
@@ -119,7 +123,7 @@ describe('ConversationHistory', () => {
       />,
     )
 
-    await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Clear conversation history' }))
 
     expect(onClear).toHaveBeenCalledTimes(1)
   })

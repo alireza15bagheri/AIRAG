@@ -7,7 +7,7 @@
  * passages remain browsable when the model returns no citations.
  */
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type {
   CitationResponse,
@@ -18,6 +18,11 @@ import type {
 interface CitationSelection {
   source: string
   page: number | null
+}
+
+interface PreviewState {
+  response: QueryResponse
+  selection: CitationSelection
 }
 
 interface ChatPanelProps {
@@ -65,13 +70,28 @@ interface SourcePreviewProps {
 }
 
 function SourcePreview({ selection, results, onClose }: SourcePreviewProps) {
+  const previewRef = useRef<HTMLElement>(null)
   const matches = results.filter((result) => matchesSelection(result, selection))
 
+  useEffect(() => {
+    previewRef.current?.focus()
+  }, [])
+
   return (
-    <aside className="source-preview" aria-label="Source preview">
+    <aside
+      ref={previewRef}
+      className="source-preview"
+      aria-label="Source preview"
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          onClose()
+        }
+      }}
+    >
       <header className="source-preview-header">
         <h3>Source</h3>
-        <button type="button" onClick={onClose}>
+        <button type="button" onClick={onClose} aria-label="Close source preview">
           Close
         </button>
       </header>
@@ -103,8 +123,14 @@ export function ChatPanel({
   onDismissError,
 }: ChatPanelProps) {
   const [question, setQuestion] = useState('')
-  const [selected, setSelected] = useState<CitationSelection | null>(null)
+  const [preview, setPreview] = useState<PreviewState | null>(null)
   const inputId = useId()
+  const helpId = useId()
+  const previewTrigger = useRef<HTMLButtonElement | null>(null)
+
+  // Keep a preview only while its originating answer is still displayed.
+  const selected =
+    preview !== null && preview.response === response ? preview.selection : null
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -112,34 +138,58 @@ export function ChatPanel({
     if (!cleaned || loading) {
       return
     }
-    setSelected(null)
+    setPreview(null)
+    previewTrigger.current = null
     onAsk(cleaned)
   }
 
-  function toggleSelection(selection: CitationSelection) {
-    setSelected((current) =>
-      current !== null && sameSelection(current, selection) ? null : selection,
-    )
+  function closePreview() {
+    setPreview(null)
+    previewTrigger.current?.focus()
   }
 
-  function selectResult(result: RetrievalScoreResponse) {
-    setSelected({ source: result.source, page: result.page ?? null })
+  function toggleSelection(selection: CitationSelection, trigger: HTMLButtonElement) {
+    if (response === null) {
+      return
+    }
+    if (selected !== null && sameSelection(selected, selection)) {
+      closePreview()
+      return
+    }
+    previewTrigger.current = trigger
+    setPreview({ response, selection })
+  }
+
+  function selectResult(result: RetrievalScoreResponse, trigger: HTMLButtonElement) {
+    if (response === null) {
+      return
+    }
+    previewTrigger.current = trigger
+    setPreview({
+      response,
+      selection: { source: result.source, page: result.page ?? null },
+    })
   }
 
   return (
-    <section className="chat-panel" aria-label="Ask your documents">
+    <section
+      className="chat-panel"
+      aria-label="Ask your documents"
+      aria-busy={loading || undefined}
+    >
       <header className="chat-header">
         <h2>Ask your documents</h2>
-        <p>Answers are grounded in ingested documents and cite their sources.</p>
+        <p id={helpId}>Answers are grounded in ingested documents and cite their sources.</p>
       </header>
 
-      <form className="chat-form" onSubmit={handleSubmit}>
+      <form className="chat-form" aria-label="Ask a question" onSubmit={handleSubmit}>
         <label htmlFor={inputId}>Question</label>
         <textarea
           id={inputId}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           placeholder="What do the documents say about..."
+          aria-describedby={helpId}
           rows={2}
           disabled={loading}
         />
@@ -164,6 +214,20 @@ export function ChatPanel({
       {loading && (
         <p role="status" className="status chat-loading">
           Searching documents and generating an answer...
+        </p>
+      )}
+
+      <p className="visually-hidden" aria-live="polite">
+        {response
+          ? `${response.refused ? 'No grounded answer' : 'Grounded answer'} ready for: ${
+              response.question
+            }`
+          : ''}
+      </p>
+
+      {!response && !loading && !error && (
+        <p className="empty chat-empty">
+          Ask a question above to see a grounded answer with citations.
         </p>
       )}
 
@@ -207,7 +271,9 @@ export function ChatPanel({
                           type="button"
                           className="citation"
                           aria-pressed={active}
-                          onClick={() => toggleSelection(selection)}
+                          onClick={(event) =>
+                            toggleSelection(selection, event.currentTarget)
+                          }
                         >
                           {citationLabel(citation)}
                         </button>
@@ -223,7 +289,7 @@ export function ChatPanel({
             <SourcePreview
               selection={selected}
               results={response.results}
-              onClose={() => setSelected(null)}
+              onClose={closePreview}
             />
           )}
 
@@ -243,7 +309,7 @@ export function ChatPanel({
                         type="button"
                         className="result-link"
                         aria-pressed={active}
-                        onClick={() => selectResult(result)}
+                        onClick={(event) => selectResult(result, event.currentTarget)}
                       >
                         {result.source || 'unknown'}
                         {result.page != null && `, page ${result.page}`} · score{' '}

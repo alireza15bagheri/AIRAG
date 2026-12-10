@@ -102,7 +102,30 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'AIRAG' })).toBeInTheDocument()
     expect(screen.getByText(/no documents yet/i)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Ask your documents' })).toBeInTheDocument()
-    expect(screen.getByText('No conversation history yet.')).toBeInTheDocument()
+    expect(
+      screen.getByText('No conversation history yet. Answers you ask will appear here.'),
+    ).toBeInTheDocument()
+  })
+
+  it('provides a skip link to the main content', () => {
+    mockHook()
+    mockChat()
+    render(<App />)
+
+    expect(screen.getByRole('link', { name: 'Skip to main content' })).toHaveAttribute(
+      'href',
+      '#main-content',
+    )
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content')
+  })
+
+  it('shows a loading state for the first document load', () => {
+    mockHook({ loading: true })
+    mockChat()
+    render(<App />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading documents...')
+    expect(screen.queryByText(/no documents yet/i)).not.toBeInTheDocument()
   })
 
   it('uploads the selected file', async () => {
@@ -123,6 +146,10 @@ describe('App', () => {
     render(<App />)
 
     expect(screen.getByRole('alert')).toHaveTextContent('backend down')
+    expect(
+      screen.getByText('Documents could not be loaded. Use Refresh to try again.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/no documents yet/i)).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
 
@@ -134,7 +161,7 @@ describe('App', () => {
     mockChat()
     render(<App />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete notes.txt' }))
 
     expect(value.remove).toHaveBeenCalledWith('job-1')
   })
@@ -176,7 +203,9 @@ describe('App', () => {
     )
     expect(chat.removeHistory).toHaveBeenCalledWith('h1')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Clear conversation history' }),
+    )
     expect(chat.clearHistory).toHaveBeenCalledTimes(1)
   })
 })

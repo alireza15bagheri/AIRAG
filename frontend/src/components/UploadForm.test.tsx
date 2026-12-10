@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Component tests for the upload form (step 9.2). */
+/** Component tests for the upload form (steps 9.2 and 9.5). */
 
 import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen } from '@testing-library/react'
@@ -24,6 +24,38 @@ describe('UploadForm', () => {
     expect(screen.getByRole('button', { name: 'Upload' })).toBeEnabled()
   })
 
+  it('describes the accepted formats for the file input', () => {
+    render(<UploadForm onUpload={vi.fn()} />)
+
+    const input = screen.getByLabelText(/upload a document/i)
+    const hint = screen.getByText(/accepted formats: pdf, docx, md, txt/i)
+
+    expect(input).toHaveAttribute('aria-describedby', hint.id)
+    expect(input).toHaveAttribute('accept', '.pdf,.docx,.md,.txt')
+  })
+
+  it('rejects unsupported files before uploading', async () => {
+    const onUpload = vi.fn()
+    const user = userEvent.setup({ applyAccept: false })
+    render(<UploadForm onUpload={onUpload} />)
+    const input = screen.getByLabelText(/upload a document/i)
+
+    await user.upload(input, makeFile('notes.exe'))
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Choose a PDF, DOCX, MD or TXT file.',
+    )
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('button', { name: 'Upload' })).toBeDisabled()
+    expect(onUpload).not.toHaveBeenCalled()
+
+    await user.upload(input, makeFile('notes.md'))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(input).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByRole('button', { name: 'Upload' })).toBeEnabled()
+  })
+
   it('submits the selected file and resets the input', async () => {
     const onUpload = vi.fn()
     render(<UploadForm onUpload={onUpload} />)
@@ -37,10 +69,14 @@ describe('UploadForm', () => {
     expect(input.value).toBe('')
   })
 
-  it('shows progress while uploading', () => {
+  it('shows progress and marks the form busy while uploading', () => {
     render(<UploadForm onUpload={vi.fn()} uploading progress={42} />)
 
     expect(screen.getByRole('button', { name: 'Uploading...' })).toBeDisabled()
+    expect(screen.getByRole('form', { name: 'Upload document' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    )
     expect(screen.getByRole('progressbar', { name: 'Upload progress' })).toHaveAttribute(
       'value',
       '42',

@@ -30,14 +30,16 @@ export function ConversationHistory({
       <header className="history-header">
         <h2>History</h2>
         {entries.length > 0 && onClear && (
-          <button type="button" onClick={onClear}>
+          <button type="button" onClick={onClear} aria-label="Clear conversation history">
             Clear
           </button>
         )}
       </header>
 
       {entries.length === 0 ? (
-        <p className="empty">No conversation history yet.</p>
+        <p className="empty">
+          No conversation history yet. Answers you ask will appear here.
+        </p>
       ) : (
         <ol className="history-list">
           {entries.map((entry) => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Component tests for the grounded chat panel (step 9.3). */
+/** Component tests for the grounded chat panel (steps 9.3 and 9.5). */
 
 import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
@@ -33,11 +33,19 @@ function makeResponse(overrides: Partial<QueryResponse> = {}): QueryResponse {
 }
 
 describe('ChatPanel', () => {
-  it('renders the question form with Ask disabled while empty', () => {
+  it('renders the question form with an empty state and Ask disabled', () => {
     render(<ChatPanel onAsk={vi.fn()} />)
 
     expect(screen.getByRole('heading', { name: 'Ask your documents' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Question')).toBeInTheDocument()
+    expect(screen.getByRole('form', { name: 'Ask a question' })).toBeInTheDocument()
+    const question = screen.getByLabelText('Question')
+    const help = screen.getByText(
+      'Answers are grounded in ingested documents and cite their sources.',
+    )
+    expect(question).toHaveAttribute('aria-describedby', help.id)
+    expect(
+      screen.getByText('Ask a question above to see a grounded answer with citations.'),
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled()
   })
 
@@ -54,11 +62,17 @@ describe('ChatPanel', () => {
   it('disables the form and shows progress while asking', () => {
     render(<ChatPanel onAsk={vi.fn()} loading />)
 
+    expect(
+      screen.getByRole('region', { name: 'Ask your documents' }),
+    ).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByRole('button', { name: 'Asking...' })).toBeDisabled()
     expect(screen.getByLabelText('Question')).toBeDisabled()
     expect(screen.getByRole('status')).toHaveTextContent(
       'Searching documents and generating an answer...',
     )
+    expect(
+      screen.queryByText('Ask a question above to see a grounded answer with citations.'),
+    ).not.toBeInTheDocument()
   })
 
   it('renders the grounded answer and opens a citation source preview', async () => {
@@ -67,11 +81,13 @@ describe('ChatPanel', () => {
     expect(screen.getByRole('heading', { name: 'Answer' })).toBeInTheDocument()
     expect(screen.getByText('RAG retrieves chunks first [guide.md, 2].')).toBeInTheDocument()
     expect(screen.getByText(/best score 0.900/i)).toBeInTheDocument()
+    expect(screen.getByText('Grounded answer ready for: What is RAG?')).toBeInTheDocument()
 
     const citation = screen.getByRole('button', { name: '[guide.md, 2]' })
     await userEvent.click(citation)
 
     const preview = screen.getByRole('complementary', { name: 'Source preview' })
+    expect(preview).toHaveFocus()
     expect(within(preview).getByText('guide.md · page 2')).toBeInTheDocument()
     expect(
       within(preview).getByText('A RAG pipeline retrieves chunks before generation.'),
@@ -79,12 +95,30 @@ describe('ChatPanel', () => {
     expect(within(preview).getByText(/chunk c1 · score 0.900/i)).toBeInTheDocument()
     expect(citation).toHaveAttribute('aria-pressed', 'true')
 
-    await userEvent.click(within(preview).getByRole('button', { name: 'Close' }))
+    await userEvent.click(
+      within(preview).getByRole('button', { name: 'Close source preview' }),
+    )
 
     expect(
       screen.queryByRole('complementary', { name: 'Source preview' }),
     ).not.toBeInTheDocument()
     expect(citation).toHaveAttribute('aria-pressed', 'false')
+    expect(citation).toHaveFocus()
+  })
+
+  it('closes the source preview with Escape and restores focus', async () => {
+    render(<ChatPanel response={makeResponse()} onAsk={vi.fn()} />)
+
+    const citation = screen.getByRole('button', { name: '[guide.md, 2]' })
+    await userEvent.click(citation)
+    expect(screen.getByRole('complementary', { name: 'Source preview' })).toHaveFocus()
+
+    await userEvent.keyboard('{Escape}')
+
+    expect(
+      screen.queryByRole('complementary', { name: 'Source preview' }),
+    ).not.toBeInTheDocument()
+    expect(citation).toHaveFocus()
   })
 
   it('reports citations without a retrieved passage', async () => {
@@ -155,6 +189,9 @@ describe('ChatPanel', () => {
     )
 
     expect(screen.getByRole('alert')).toHaveTextContent('backend down')
+    expect(
+      screen.queryByText('Ask a question above to see a grounded answer with citations.'),
+    ).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
 
@@ -169,6 +206,24 @@ describe('ChatPanel', () => {
 
     await userEvent.type(screen.getByLabelText('Question'), 'Next question')
     await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
+
+    expect(
+      screen.queryByRole('complementary', { name: 'Source preview' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('closes the source preview when the answer is replaced', async () => {
+    const { rerender } = render(<ChatPanel response={makeResponse()} onAsk={vi.fn()} />)
+
+    await userEvent.click(screen.getByRole('button', { name: '[guide.md, 2]' }))
+    expect(screen.getByRole('complementary', { name: 'Source preview' })).toBeInTheDocument()
+
+    rerender(
+      <ChatPanel
+        response={makeResponse({ question: 'Next?', answer: 'Next answer.' })}
+        onAsk={vi.fn()}
+      />,
+    )
 
     expect(
       screen.queryByRole('complementary', { name: 'Source preview' }),
