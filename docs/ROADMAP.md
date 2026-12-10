@@ -38,7 +38,7 @@
 - [x] `ExtractedDocument` / `LoadResult` models with SHA-256 content hash and timestamps
 - [x] Recursive directory ingestion service with content deduplication
 - [x] CLI: `python -m src.airag.ingestion.cli {directory,files,extensions,ingest}`
-- [x] Unit tests/integration tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval (base, Chroma, preprocessing, evaluation, config wiring), generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate + generation service) and API app factory/health/errors, document upload/list/delete/jobs/DLQ/query/ASGI (1216 passing, 1 skipped)
+- [x] Unit tests/integration tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, retrieval (base, Chroma, preprocessing, evaluation, config wiring, metadata filters, BM25, hybrid fusion, Stage B A/B benchmark), generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate + generation service) and API app factory/health/errors, document upload/list/delete/jobs/DLQ/query/ASGI (1379 passing, 1 skipped)
 - [x] Chunking contract (step 2.3.1: `Chunker` / `ChunkConfig` / `Chunk`)
 - [x] Fixed-size chunking (step 2.3.2: char/token aware, page-preserving)
 - [x] Sentence-aware chunking (step 2.3.3: boundaries, abbreviations, overlap)
@@ -109,8 +109,8 @@
 - Chat interface with citations
 - Conversation history panel
 
-### Phase 10 – Advanced RAG 📋
-- Hybrid search (BM25 + vector)
+### Phase 10 – Advanced RAG 🔄 *(Stage F in progress; 10.1 complete)*
+- Hybrid search (BM25 + vector) ✅ (10.1)
 - Reranking (cross-encoders)
 - Query rewriting / multi-query
 - Parent-child chunking
@@ -258,12 +258,12 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 - [x] Idempotent: re-ingest same dir → 0 new chunks (orchestration test + live ChromaDB smoke)
 - [x] Resume: interrupt between documents → restart completes (per-document checkpoint, two-run smoke)
 - [ ] Observability: JSON logs, Prometheus metrics exposed
-- [x] Coverage ≥85% unit (current: 99% ingestion, 100% API/vector-store/retrieval/generation/config/prompts/context/grounding/service, 1216 tests)
+- [x] Coverage ≥85% unit (current: 99% ingestion, 100% API/vector-store/retrieval/generation/config/prompts/context/grounding/service, 1379 tests)
 - [ ] Documentation: `docs/INGESTION.md` with config examples
 
-### Next step: Stage F → 10.1 Hybrid retrieval
+### Next step: Stage F → 10.2 Cross-encoder reranking
 
-Add a BM25 + dense hybrid retriever with weighted fusion, then measure it against the Stage B labelled evaluation set before considering reranking (10.2).
+Add a cross-encoder reranker behind a feature flag, then measure it against the Stage B labelled evaluation set before considering query rewriting (10.3).
 
 
 ---
@@ -277,9 +277,9 @@ Add a BM25 + dense hybrid retriever with weighted fusion, then measure it agains
 
 ### Verified current state (2026-12-10)
 
-- Last committed snapshot: `72527e9 feat(frontend): add persisted conversation history panel (step 9.4)`; Stage E step 9.5 (error/empty states and accessibility polish) is implemented in this working tree and ready to commit.
-- Tests: **1216 passing, 1 skipped** (Python) and **101 passing** (frontend vitest); API **100%**, vector store **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
-- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**`, `src/airag/generation/**` and `src/airag/api/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()`, generation via `create_ollama_client()`, and the Stage D API now exposes the app factory, health/readiness probes, error envelopes, multipart document upload with background ingestion job records, job/DLQ listing, document deletion with vector cleanup and a grounded query endpoint; the frontend provides the complete Stage E UI: ingestion dashboard, grounded chat, browser-persisted conversation history and accessible loading/error/empty states (9.1-9.5).
+- Last committed snapshot: `0a2c6bd feat(frontend): add error/empty states and accessibility polish (step 9.5)`; step 10.1 (BM25 + dense hybrid retrieval) is implemented in this working tree and ready to commit.
+- Tests: **1379 passing, 1 skipped** (Python) and **101 passing** (frontend vitest); API **100%**, vector store **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
+- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**`, `src/airag/generation/**` and `src/airag/api/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()` (dense default, opt-in BM25 + dense fusion with metadata filters), generation via `create_ollama_client()`, and the Stage D API now exposes the app factory, health/readiness probes, error envelopes, multipart document upload with background ingestion job records, job/DLQ listing, document deletion with vector cleanup and a grounded query endpoint; the frontend provides the complete Stage E UI: ingestion dashboard, grounded chat, browser-persisted conversation history and accessible loading/error/empty states (9.1-9.5).
 - `demo/session_1_*.py` are learning scripts with model-free self-tests; they are not production services.
 - `docs/ARCHITECTURE.md`, `DECISIONS.md`, `LEARNING_ROADMAP.md`, `RAG_CONCEPTS.md` contain substantial drafts (1,210 lines total), not placeholders. `docs/DEVELOPMENT_LOG.md` and `docs/API.md` do not exist.
 
@@ -290,7 +290,8 @@ Add a BM25 + dense hybrid retriever with weighted fusion, then measure it agains
 | ✅ Completed | Phases 0-2 (Phase 2 steps 2.1.1-2.6.4), Phase 6 steps 6.1-6.5 and Phase 7 steps 7.1-7.5 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing, evaluation harness, config-driven retriever factory, a retrying typed Ollama client with config/env wiring, validated grounded prompt/citation templates, a deduplicated token-budgeted context assembler, a zero-LLM-call grounding gate, and a streaming/non-streaming generation service; all unit-tested |
 | ✅ Completed | API (Stage D, 8.1-8.6) | App factory/health/readiness/error wiring, document upload with background jobs, document/job/DLQ listing + delete, grounded query endpoint, finalized error-status mapping and ASGI/OpenAPI integration tests |
 | ✅ Completed | Frontend (Stage E, 9.1-9.5) | Ingestion dashboard, grounded chat with clickable citation previews, persisted conversation history and accessible loading/error/empty states are implemented; Stage E is complete |
-| 📋 Planned | Advanced RAG, production readiness | Existing README Phases 10-11; advanced RAG/production work is not started |
+| 🔄 In progress | Advanced RAG (Stage F, 10.1) | BM25 + dense hybrid retrieval with weighted fusion and metadata filters is implemented and config-wired; reranking, rewriting and parent-child chunking remain (10.2-10.5) |
+| 📋 Planned | Production readiness (Phase 11) | Docker, structured logging/ops, security and deployment documentation are not started |
 | 🚫 Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `Dockerfile`, `docker-compose.yml`, `scripts/`, E2E tests | Verified by file listing |
 | ⚠️ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See [Appendix C](#appendix-c-known-issues-risks-and-technical-debt) |
 
@@ -303,7 +304,7 @@ Add a BM25 + dense hybrid retriever with weighted fusion, then measure it agains
 | C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | ✅ Completed (7.1–7.5) |
 | D | 8 | FastAPI REST API exposing ingestion + Q&A | A–C | ✅ Completed (8.1-8.6) |
 | E | 9 | React frontend | D | ✅ Completed (9.1-9.5) |
-| F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | B–D + evaluation harness | 📋 |
+| F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | B–D + evaluation harness | 🔄 In progress (10.1) |
 | G | 11 | Production readiness (security, deploy, ops, docs) | A–E | 📋 |
 
 Cross-cutting work (documentation, integration/E2E tests, CI) advances with every stage; it is not deferred to the end.
@@ -420,20 +421,20 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 
 ---
 
-### Stage F — Phase 10: Advanced RAG 📋
+### Stage F — Phase 10: Advanced RAG 🔄 *(10.1 complete)*
 
 **Objective:** improve retrieval quality with measurable A/B comparisons, not by default complexity.
 
 **Scope:** hybrid search, reranking, query rewriting, parent-child chunking, optional agentic patterns.
 
 **Implementation tasks**
-- [ ] 10.1 BM25 + dense hybrid retriever (`rank-bm25` already installed) with weighted fusion.
+- [x] 10.1 BM25 + dense hybrid retriever (`rank-bm25`) with weighted fusion, Chroma-style metadata filters and config/env wiring; dense remains the default.
 - [ ] 10.2 Cross-encoder reranker behind a feature flag; model choice documented.
 - [ ] 10.3 Query rewriting / multi-query expansion with cache.
 - [ ] 10.4 Parent-child chunking strategy implementing the same `Chunker` protocol.
 - [ ] 10.5 Evaluation report comparing baseline vs. each strategy on the Stage B labelled set.
 
-**Dependencies:** Stages B–D + evaluation harness. Acceptance: each strategy shows a measured gain or is disabled with rationale; no regression in baseline tests.
+**Dependencies:** Stages B–D + evaluation harness. Acceptance: each strategy shows a measured gain or is disabled with rationale; no regression in baseline tests. Hybrid mode (10.1) is opt-in: fused scores are normalized per query, so dense-only similarity/grounding thresholds must be recalibrated before enabling it; 10.5 owns the real-corpus comparison.
 
 ---
 
@@ -496,6 +497,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 23. **Done -> Stage E / 9.3 chat interface:** added `hooks/useChat.ts`, `components/ChatPanel.tsx` (grounded answer, refusal/error states, clickable citations with source text previews and a retrieved-passage fallback), the additive `/query` result `text` field, and 18 new vitest tests (66 total); build and oxlint clean. Next: 9.4 conversation history.
 24. **Done -> Stage E / 9.4 conversation history:** added `lib/chatHistory.ts` (versioned `localStorage` key `airag.chat.history.v1`, untrusted-JSON normalization, 20-entry cap, duplicate handling, graceful storage failure), `components/ConversationHistory.tsx` (newest-first list, active state, remove/clear controls) and history/restore/remove/clear support in `hooks/useChat.ts`; 27 new vitest tests (93 total); build and oxlint clean. Next: 9.5 error/empty states and accessibility.
 25. **Done -> Stage E / 9.5 error/empty states and accessibility:** added a skip link and focus-visible styles; client-side upload extension validation with hint/error wiring and busy state; document loading/error/empty distinction, table caption, live count summary and uniquely named delete actions; chat idle state, live answer announcement, focus-managed source previews with Escape/Close return and `aria-busy`; clearer history copy and clear-history label; dark-mode status contrast; 8 new vitest tests (101 total); build and oxlint clean. Stage E complete. Next: Stage F / 10.1 hybrid retrieval.
+26. **Done -> Stage F / 10.1 hybrid retrieval:** added `retrieval/filters.py` (Chroma-style metadata operators), `retrieval/bm25.py` (`BM25Retriever` over an in-memory corpus + `ChromaBM25Retriever` refreshing from the same collection), `retrieval/hybrid.py` (best-score normalization, weighted dense/sparse fusion, deeper candidate pool), factory/config/env wiring (`retrieval_strategy`, weights, candidate multiplier) and exports; dense stays the default to avoid uncalibrated grounding thresholds; 163 new tests (1379 total, 1 skipped), retrieval/config 100% coverage. Next: 10.2 reranking.
 
 > **Sequencing rule:** Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
@@ -770,6 +772,14 @@ Chronological record of the resolved design decisions for each implemented step.
 4. No new dependencies or backend changes: all work is presentational/state polish in existing components and CSS. Tests stay model-free and network-free and assert roles, accessible names/descriptions, busy states, focus movement, live text and validation behavior rather than markup details.
 5. 8 new vitest tests (2 upload, 2 document list, 2 chat, 2 app shell) bring the frontend to 101 passing tests in 11 files; `npm run build` and `npm run lint` (oxlint) are clean. Python is unchanged at 1216 passed, 1 skipped; scoped ruff and mypy clean.
 
+#### Step 10.1 decisions (resolved)
+
+1. Hybrid retrieval is **opt-in** (`retrieval_strategy: dense` remains the default). Dense cosine scores feed `GroundingGate.similarity_threshold` (default 0.7), while fused scores are query-relative; switching the default would silently change refusal behavior without calibration. Step 10.5 compares strategies on a real corpus before any default changes.
+2. The sparse side is `BM25Retriever` over an in-memory corpus, with `ChromaBM25Retriever` loading the corpus from the same Chroma collection on every query (`collection.get(where=..., include=["documents", "metadatas"])`). This avoids a second persisted index and keeps newly ingested/deleted documents visible immediately. `retrieval/filters.py` mirrors Chroma's metadata operators (`$eq/$ne/$in/$nin/$gt/$gte/$lt/$lte/$exists`, `$and/$or`) for in-memory filtering; malformed filters raise `ValidationError` and missing keys never match comparisons.
+3. Fusion normalizes each side by its best score in that query (non-positive scores clamp to 0), turns weights into shares (defaults 0.7 dense / 0.3 sparse) and pulls `top_k * candidate_multiplier` (default 3) candidates per side. A result found by one side contributes zero for the missing side; duplicate IDs keep dense provenance and deep-copied metadata. BM25 documents with score 0 (no shared query terms) are not matches, so they cannot fill the candidate pool.
+4. Configuration is wired through `Settings` → `IngestionConfig` → `create_retriever()` (with `strategy` and `sparse_retriever` injection points for tests). Validation rejects unknown strategies, negative/non-finite weights, both weights zero and non-positive/non-integer multipliers. The sample YAML and `.env.example` document the new fields; `pyproject.toml` now declares `rank-bm25` (it was already pinned in `requirements.txt`).
+5. Tests are deterministic and model-free: 44 metadata-filter tests, 61 BM25/Chroma-BM25 tests, 45 hybrid/fusion tests and 13 config/factory tests (163 new; 1379 total, 1 skipped). The Stage B check replays recorded dense candidates against a small in-memory BM25 corpus and improves MRR from 0.833 to 1.0, verifying the fusion wiring; real-corpus quality remains 10.5. Retrieval and ingestion-config modules are at 100% coverage; scoped ruff and mypy are clean.
+
 ## Appendix B: Phase Completion Summaries
 
 ### Phase 0 Completion Summary
@@ -808,7 +818,7 @@ Chronological record of the resolved design decisions for each implemented step.
 
 ### Phase 2 Deliverables Summary
 
-Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)** in the main body for step IDs, output files and coverage targets. Stages B–E are complete; next step is Stage F – 10.1 hybrid retrieval.
+Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)** in the main body for step IDs, output files and coverage targets. Stages B–E are complete and Stage F step 10.1 is implemented; next step is 10.2 reranking.
 
 | Deliverable | Status |
 |-------------|--------|
@@ -854,7 +864,8 @@ Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authori
 | 8.4: grounded `POST /query` endpoint over `GenerationService` | ✅ |
 | 8.5: finalized error-status mapping + correlation headers | ✅ |
 | 8.6: ASGI transport integration tests + OpenAPI/Swagger verification | ✅ |
-| Unit tests (1216 passing, 1 skipped; 99% ingestion and 100% API, vector store, retrieval, generation, prompts, context, grounding, service & config coverage) | ✅ |
+| 10.1: BM25 + dense hybrid retrieval with weighted fusion and metadata filters | ✅ |
+| Unit tests (1379 passing, 1 skipped; 99% ingestion and 100% API, vector store, retrieval, generation, prompts, context, grounding, service & config coverage) | ✅ |
 
 > Note: the written plan contains no step "2.5.5". The service and CLI were
 > implemented against the closest real plan items (2.5.1 / 2.5.2) and are

@@ -169,7 +169,10 @@ class TestPackageExports:
         assert retrieval_package.validate_top_k is validate_top_k
         assert retrieval_package.validate_score_threshold is validate_score_threshold
         assert set(retrieval_package.__all__) == {
+            "BM25Retriever",
+            "ChromaBM25Retriever",
             "ChromaRetriever",
+            "HybridRetriever",
             "QueryPreprocessor",
             "create_preprocessor",
             "create_retriever",

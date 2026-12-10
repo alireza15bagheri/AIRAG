@@ -42,6 +42,7 @@ dependencies = [
     "transformers>=4.38.0",
     "accelerate>=0.27.0",
     "tiktoken>=0.14.0",  # token-aware fixed chunker (2.3.2)
+    "rank-bm25>=0.2.2",  # BM25 sparse retrieval (10.1)
 
     # Vector Database
     "chromadb>=0.4.22",

@@ -8,8 +8,10 @@ from src.airag.retrieval.base import (
     validate_score_threshold,
     validate_top_k,
 )
+from src.airag.retrieval.bm25 import BM25Retriever, ChromaBM25Retriever
 from src.airag.retrieval.chroma import ChromaRetriever
 from src.airag.retrieval.factory import create_preprocessor, create_retriever
+from src.airag.retrieval.hybrid import HybridRetriever
 from src.airag.retrieval.preprocessing import QueryPreprocessor
 
 _EVALUATION_NAMES = frozenset(
@@ -38,7 +40,10 @@ def __getattr__(name: str):
 
 
 __all__ = [
+    "BM25Retriever",
+    "ChromaBM25Retriever",
     "ChromaRetriever",
+    "HybridRetriever",
     "QueryPreprocessor",
     "create_preprocessor",
     "create_retriever",

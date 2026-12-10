@@ -20,6 +20,7 @@ from src.airag.ingestion.exceptions import ValidationError
 
 VALID_CHUNKERS = ("fixed", "sentence", "semantic")
 VALID_LENGTH_UNITS = ("char", "token")
+VALID_RETRIEVAL_STRATEGIES = ("dense", "hybrid")
 
 
 @dataclass(slots=True)
@@ -43,6 +44,10 @@ class IngestionConfig:
         score_threshold: Optional minimum similarity score (higher is better).
         max_query_tokens: Optional query token cap before embedding.
         expansion_map: Optional term/phrase expansions applied to queries.
+        retrieval_strategy: ``dense`` (default) or ``hybrid`` (BM25 + dense).
+        hybrid_dense_weight: Weight for normalized dense scores in hybrid mode.
+        hybrid_sparse_weight: Weight for normalized BM25 scores in hybrid mode.
+        hybrid_candidate_multiplier: Candidate depth relative to ``top_k``.
         generation: Nested LLM settings (step 7.1). Kept as a plain mapping so
             one YAML file can carry both pipeline and generation settings;
             ``OllamaConfig.from_mapping`` validates it.
@@ -64,6 +69,10 @@ class IngestionConfig:
     score_threshold: float | None = None
     max_query_tokens: int | None = None
     expansion_map: dict[str, str] = field(default_factory=dict)
+    retrieval_strategy: str = "dense"
+    hybrid_dense_weight: float = 0.7
+    hybrid_sparse_weight: float = 0.3
+    hybrid_candidate_multiplier: int = 3
     generation: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -121,6 +130,37 @@ class IngestionConfig:
             for key, value in self.expansion_map.items()
         ):
             raise ValidationError("expansion_map keys and values must be strings")
+        if self.retrieval_strategy not in VALID_RETRIEVAL_STRATEGIES:
+            raise ValidationError(
+                "retrieval_strategy must be one of "
+                f"{', '.join(VALID_RETRIEVAL_STRATEGIES)}, "
+                f"got {self.retrieval_strategy!r}"
+            )
+        for name, value in (
+            ("hybrid_dense_weight", self.hybrid_dense_weight),
+            ("hybrid_sparse_weight", self.hybrid_sparse_weight),
+        ):
+            if (
+                not isinstance(value, (int, float))
+                or isinstance(value, bool)
+                or not math.isfinite(value)
+                or value < 0
+            ):
+                raise ValidationError(
+                    f"{name} must be a finite non-negative number"
+                )
+        if self.hybrid_dense_weight + self.hybrid_sparse_weight <= 0:
+            raise ValidationError(
+                "hybrid_dense_weight and hybrid_sparse_weight must not both be zero"
+            )
+        if (
+            isinstance(self.hybrid_candidate_multiplier, bool)
+            or not isinstance(self.hybrid_candidate_multiplier, int)
+            or self.hybrid_candidate_multiplier <= 0
+        ):
+            raise ValidationError(
+                "hybrid_candidate_multiplier must be a positive integer"
+            )
         if not isinstance(self.generation, dict):
             raise ValidationError("generation must be a mapping")
         if any(not isinstance(key, str) for key in self.generation):
@@ -160,6 +200,12 @@ class IngestionConfig:
             score_threshold=getattr(settings, "similarity_threshold", None),
             max_query_tokens=getattr(settings, "max_query_tokens", None),
             expansion_map=dict(getattr(settings, "query_expansion", {}) or {}),
+            retrieval_strategy=getattr(settings, "retrieval_strategy", "dense"),
+            hybrid_dense_weight=getattr(settings, "hybrid_dense_weight", 0.7),
+            hybrid_sparse_weight=getattr(settings, "hybrid_sparse_weight", 0.3),
+            hybrid_candidate_multiplier=getattr(
+                settings, "hybrid_candidate_multiplier", 3
+            ),
         )
 
     def to_dict(self) -> dict[str, Any]:

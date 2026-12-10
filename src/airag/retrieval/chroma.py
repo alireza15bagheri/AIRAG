@@ -86,6 +86,10 @@ class ChromaRetriever:
             default_score_threshold=getattr(config, "score_threshold", None),
         )
 
+    def get_collection(self) -> Any:
+        """Return (opening lazily if needed) the underlying collection."""
+        return self._get_collection()
+
     def _get_collection(self) -> Any:
         if self._collection is not None:
             return self._collection

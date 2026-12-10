@@ -20,8 +20,12 @@ from src.airag.ingestion.config import IngestionConfig, load_config
 from src.airag.ingestion.embedding import EmbeddingService
 from src.airag.ingestion.exceptions import ValidationError
 from src.airag.retrieval import (
+    BM25Retriever,
+    ChromaBM25Retriever,
     ChromaRetriever,
+    HybridRetriever,
     QueryPreprocessor,
+    RetrievalResult,
     Retriever,
     create_preprocessor,
     create_retriever,
@@ -49,10 +53,23 @@ class FakeCollection:
             "documents": [["Alpha", "Beta"]],
         }
         self.calls: list[dict[str, Any]] = []
+        self.get_response: dict[str, Any] = {
+            "ids": ["a:0", "b:0"],
+            "metadatas": [
+                {"source": "a.md", "chunk_index": 0},
+                {"source": "b.md", "chunk_index": 1},
+            ],
+            "documents": ["Alpha", "Beta"],
+        }
+        self.get_calls: list[dict[str, Any]] = []
 
     def query(self, **kwargs: Any) -> dict[str, Any]:
         self.calls.append(kwargs)
         return self.response
+
+    def get(self, **kwargs: Any) -> dict[str, Any]:
+        self.get_calls.append(kwargs)
+        return self.get_response
 
 
 class FakeClient:
@@ -73,6 +90,10 @@ class TestRetrievalFields:
         assert config.score_threshold is None
         assert config.max_query_tokens is None
         assert config.expansion_map == {}
+        assert config.retrieval_strategy == "dense"
+        assert config.hybrid_dense_weight == 0.7
+        assert config.hybrid_sparse_weight == 0.3
+        assert config.hybrid_candidate_multiplier == 3
         assert config.generation == {}
 
     def test_generation_section_round_trips(self) -> None:
@@ -99,6 +120,10 @@ class TestRetrievalFields:
             score_threshold=0.4,
             max_query_tokens=64,
             expansion_map={"faq": "frequently asked questions"},
+            retrieval_strategy="hybrid",
+            hybrid_dense_weight=0.6,
+            hybrid_sparse_weight=0.4,
+            hybrid_candidate_multiplier=2,
         )
 
         rebuilt = IngestionConfig(**config.to_dict())
@@ -117,6 +142,17 @@ class TestRetrievalFields:
             ({"max_query_tokens": False}, "max_query_tokens must be a positive"),
             ({"expansion_map": []}, "expansion_map must be a mapping"),
             ({"expansion_map": {"a": 1}}, "expansion_map keys and values"),
+            ({"retrieval_strategy": "semantic"}, "retrieval_strategy must be one of"),
+            ({"hybrid_dense_weight": -0.1}, "hybrid_dense_weight"),
+            ({"hybrid_dense_weight": True}, "hybrid_dense_weight"),
+            ({"hybrid_sparse_weight": float("nan")}, "hybrid_sparse_weight"),
+            (
+                {"hybrid_dense_weight": 0, "hybrid_sparse_weight": 0},
+                "must not both be zero",
+            ),
+            ({"hybrid_candidate_multiplier": 0}, "positive integer"),
+            ({"hybrid_candidate_multiplier": True}, "positive integer"),
+            ({"hybrid_candidate_multiplier": 1.5}, "positive integer"),
         ],
     )
     def test_validation(self, values: dict[str, Any], message: str) -> None:
@@ -138,6 +174,10 @@ class TestFromSettings:
             similarity_threshold=0.55,
             max_query_tokens=128,
             query_expansion={"ai": "artificial intelligence"},
+            retrieval_strategy="hybrid",
+            hybrid_dense_weight=0.8,
+            hybrid_sparse_weight=0.2,
+            hybrid_candidate_multiplier=4,
         )
 
         config = IngestionConfig.from_settings(settings)
@@ -153,6 +193,10 @@ class TestFromSettings:
         assert config.score_threshold == 0.55
         assert config.max_query_tokens == 128
         assert config.expansion_map == {"ai": "artificial intelligence"}
+        assert config.retrieval_strategy == "hybrid"
+        assert config.hybrid_dense_weight == 0.8
+        assert config.hybrid_sparse_weight == 0.2
+        assert config.hybrid_candidate_multiplier == 4
 
     def test_unmapped_strategy_is_passed_through(self) -> None:
         config = IngestionConfig.from_settings(
@@ -210,6 +254,10 @@ class TestLayeredLoading:
         assert config.score_threshold is None
         assert config.max_query_tokens is None
         assert config.expansion_map == {}
+        assert config.retrieval_strategy == "dense"
+        assert config.hybrid_dense_weight == 0.7
+        assert config.hybrid_sparse_weight == 0.3
+        assert config.hybrid_candidate_multiplier == 3
 
     def test_sample_config_carries_generation_section(self) -> None:
         config = load_config(Path("config/ingestion.yaml"))
@@ -292,6 +340,95 @@ class TestFactories:
         assert retrieval_package.create_retriever is create_retriever
         assert retrieval_package.create_preprocessor is create_preprocessor
         assert "create_retriever" in retrieval_package.__all__
+
+
+class TestHybridFactory:
+    def test_hybrid_strategy_wires_dense_and_sparse(self) -> None:
+        collection = FakeCollection()
+        config = IngestionConfig(
+            retrieval_top_k=2,
+            score_threshold=0.5,
+            retrieval_strategy="hybrid",
+            hybrid_dense_weight=0.6,
+            hybrid_sparse_weight=0.4,
+            hybrid_candidate_multiplier=2,
+        )
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=collection,
+        )
+
+        assert isinstance(retriever, HybridRetriever)
+        assert isinstance(retriever, Retriever)
+        assert isinstance(retriever.dense_retriever, ChromaRetriever)
+        assert isinstance(retriever.sparse_retriever, ChromaBM25Retriever)
+        assert retriever.dense_share == pytest.approx(0.6)
+        assert retriever.sparse_share == pytest.approx(0.4)
+        assert retriever.candidate_multiplier == 2
+        assert retriever.default_top_k == 2
+        assert retriever.default_score_threshold == 0.5
+
+    def test_hybrid_retrieval_reads_the_same_collection(self) -> None:
+        collection = FakeCollection()
+        config = IngestionConfig(retrieval_strategy="hybrid")
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=collection,
+        )
+
+        results = retriever.retrieve("alpha", top_k=2)
+
+        assert [result.chunk_id for result in results] == ["a:0", "b:0"]
+        assert collection.calls[0]["n_results"] == 6
+        assert collection.get_calls == [
+            {
+                "where": None,
+                "include": ["documents", "metadatas"],
+            }
+        ]
+
+    def test_injected_sparse_retriever_is_used(self) -> None:
+        sparse = BM25Retriever(
+            [RetrievalResult(chunk_id="a:0", text="Alpha", score=0.0)]
+        )
+        config = IngestionConfig(retrieval_strategy="hybrid")
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            sparse_retriever=sparse,
+        )
+
+        assert retriever.sparse_retriever is sparse
+
+    def test_strategy_override_forces_hybrid(self) -> None:
+        sparse = BM25Retriever(
+            [RetrievalResult(chunk_id="a:0", text="Alpha", score=0.0)]
+        )
+
+        retriever = create_retriever(
+            IngestionConfig(retrieval_strategy="dense"),
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            strategy="hybrid",
+            sparse_retriever=sparse,
+        )
+
+        assert isinstance(retriever, HybridRetriever)
+
+    def test_unknown_strategy_is_rejected(self) -> None:
+        with pytest.raises(ValidationError, match="retrieval_strategy must be one of"):
+            create_retriever(
+                IngestionConfig(),
+                embedder=FakeEmbedder(),
+                collection=FakeCollection(),
+                strategy="lexical",
+            )
 
 
 class TestConfiguredChromaDefaults:

@@ -57,6 +57,11 @@ class Settings(BaseSettings):
     similarity_threshold: float = 0.7
     max_query_tokens: int | None = None
     query_expansion: dict[str, str] = {}
+    # Hybrid retrieval (step 10.1); dense remains the default.
+    retrieval_strategy: str = "dense"
+    hybrid_dense_weight: float = 0.7
+    hybrid_sparse_weight: float = 0.3
+    hybrid_candidate_multiplier: int = 3
 
     # LLM (Ollama) - bridged by OllamaConfig.from_settings() (step 7.1)
     ollama_base_url: str = "http://localhost:11434"
