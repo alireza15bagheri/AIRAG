@@ -3,7 +3,7 @@
 > **A Retrieval-Augmented Generation application built as a structured learning journey.**
 > A portfolio-quality RAG system and a comprehensive educational resource for understanding modern RAG pipelines.
 
-**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) 🔄 **In progress** (9.1-9.2 done) · **Next:** 9.3 chat interface with citations.
+**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) 🔄 **In progress** (9.1-9.3 done) · **Next:** 9.4 conversation history.
 
 ---
 
@@ -46,7 +46,7 @@ Key principle - **grounding**: the LLM never uses parametric knowledge. Answers 
 | Grounded generation | ✅ | Ollama client, prompt templates, context assembly, refusal gate, citations |
 | FastAPI REST API | 🔄 | Upload, jobs, DLQ, documents, delete and query endpoints; streaming pending |
 | Conversation history | 📋 | Planned - multi-turn dialogue support |
-| React frontend | 🔄 | Vite + React + TypeScript, typed client, upload progress and job polling (9.1-9.2); chat and history planned (9.3-9.5) |
+| React frontend | 🔄 | Vite + React + TypeScript, typed client, upload progress, job polling and grounded chat with clickable citations and source previews (9.1-9.3); history planned (9.4-9.5) |
 | Advanced RAG | 📋 | Planned - hybrid search, reranking, query rewriting (Phase 10) |
 | Production readiness | 📋 | Planned - Docker, monitoring, security (Phase 11) |
 
@@ -159,7 +159,7 @@ npm test                   # vitest
 | GET | `/documents/dlq` | Dead letter queue contents |
 | DELETE | `/documents/{job_id}` | Delete a terminal upload + vectors + DLQ entries |
 | GET | `/jobs/{job_id}` | One ingestion job status |
-| POST | `/query` | Grounded Q&A: answer + citations + retrieval scores |
+| POST | `/query` | Grounded Q&A: answer + citations + cited passages and scores |
 
 ---
 
@@ -212,11 +212,11 @@ airag/
 | 6 | Retrieval pipeline (6.1-6.5) | ✅ Complete |
 | 7 | LLM integration & generation (7.1-7.5) | ✅ Complete |
 | 8 | FastAPI RAG API (8.1-8.6) | ✅ Complete |
-| 9 | React frontend (9.1-9.5) | 🔄 In progress (9.1-9.2 done) |
+| 9 | React frontend (9.1-9.5) | 🔄 In progress (9.1-9.3 done) |
 | 10 | Advanced RAG (10.1-10.5) | 📋 Planned |
 | 11 | Production readiness (11.1-11.7) | 📋 Planned |
 
-**Next step:** 9.3 - chat interface rendering answers with clickable citations, then history (9.4) and error/accessibility polish (9.5).
+**Next step:** 9.4 - conversation history panel persisted in browser storage, then error/accessibility polish (9.5).
 
 The full step-by-step plan, stage execution status and design decisions live in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -242,7 +242,7 @@ The full step-by-step plan, stage execution status and design decisions live in 
 | Integration | Service interactions, API endpoints (TestClient + `httpx.ASGITransport`) | `pytest`, `httpx` |
 | E2E | Full pipeline (planned) | `pytest`, fixtures |
 
-Current snapshot: **1216 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download) and **48 passing** in `frontend/` (vitest: typed client, upload progress, ingestion hook, components and app shell).
+Current snapshot: **1216 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download) and **66 passing** in `frontend/` (vitest: typed client, upload progress, ingestion/chat hooks, chat/document components and app shell).
 
 ```bash
 # Full suite

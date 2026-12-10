@@ -118,12 +118,17 @@ class CitationResponse(BaseModel):
 
 
 class RetrievalScoreResponse(BaseModel):
-    """Compact retrieval result with its similarity score."""
+    """Retrieval result with its similarity score and passage text.
+
+    ``text`` was added in step 9.3 so the chat UI can open the exact passage
+    behind a citation; it is additive and defaults to an empty string.
+    """
 
     chunk_id: str
     source: str = ""
     page: int | None = None
     score: float
+    text: str = ""
 
 
 class QueryResponse(BaseModel):

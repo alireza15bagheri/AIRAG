@@ -44,6 +44,7 @@ def _to_response(answer: GenerationAnswer) -> QueryResponse:
                 source=result.source,
                 page=result.page,
                 score=result.score,
+                text=result.text,
             )
             for result in answer.results
         ],

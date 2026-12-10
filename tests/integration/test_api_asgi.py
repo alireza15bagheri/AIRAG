@@ -298,7 +298,13 @@ class TestStageDEndToEnd:
             assert body["answer"] == "RAG retrieves chunks first [guide.md, 2]."
             assert body["citations"] == [{"source": "guide.md", "page": 2}]
             assert body["results"] == [
-                {"chunk_id": "c1", "source": "guide.md", "page": 2, "score": 0.9}
+                {
+                    "chunk_id": "c1",
+                    "source": "guide.md",
+                    "page": 2,
+                    "score": 0.9,
+                    "text": "A RAG pipeline retrieves chunks before generation.",
+                }
             ]
             assert body["refused"] is False
             assert body["reason"] == "grounded"

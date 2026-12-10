@@ -110,3 +110,154 @@ button:disabled {
 .status.error {
   color: #c62828;
 }
+
+.chat-panel {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid rgba(127, 127, 127, 0.35);
+}
+
+.chat-header p {
+  margin: 0.2rem 0 1rem;
+  opacity: 0.75;
+}
+
+.chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 8px;
+}
+
+.chat-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.6rem;
+  border: 1px solid rgba(127, 127, 127, 0.45);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.chat-form textarea:disabled {
+  opacity: 0.6;
+}
+
+.chat-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.chat-response {
+  margin-top: 1.5rem;
+}
+
+.chat-answer,
+.chat-refusal {
+  padding: 1rem;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 8px;
+}
+
+.chat-refusal {
+  border-color: rgba(198, 40, 40, 0.4);
+}
+
+.chat-refusal h3 {
+  margin-top: 0;
+}
+
+.answer-text {
+  white-space: pre-wrap;
+  font-size: 1.05rem;
+}
+
+.chat-meta {
+  font-size: 0.85rem;
+  opacity: 0.7;
+  margin-bottom: 0;
+}
+
+.citation-list,
+.retrieval-results ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+
+.citation {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.citation[aria-pressed='true'],
+.result-link[aria-pressed='true'] {
+  background: rgba(21, 101, 192, 0.18);
+  border-color: #1565c0;
+}
+
+.source-preview {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid rgba(21, 101, 192, 0.45);
+  border-radius: 8px;
+  background: rgba(21, 101, 192, 0.06);
+}
+
+.source-preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.source-preview-header h3 {
+  margin: 0;
+}
+
+.source-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.passage {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(127, 127, 127, 0.25);
+}
+
+.passage-meta {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.65;
+}
+
+.passage-text {
+  margin: 0.35rem 0 0;
+  white-space: pre-wrap;
+}
+
+.retrieval-results {
+  margin-top: 1rem;
+}
+
+.retrieval-results summary {
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.result-link {
+  font-size: 0.85rem;
+}
+
+.chat-loading {
+  margin-top: 1rem;
+}

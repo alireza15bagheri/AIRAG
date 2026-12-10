@@ -72,12 +72,14 @@ export interface CitationResponse {
   page?: number | null;
 }
 
-/** Compact retrieval hit with its similarity score (POST /query). */
+/** Retrieval hit with its similarity score and passage text (POST /query). */
 export interface RetrievalScoreResponse {
   chunk_id: string;
   source: string;
   page?: number | null;
   score: number;
+  /** Cited passage text; absent only for pre-9.3 API payloads. */
+  text?: string | null;
 }
 
 export interface QueryRequest {

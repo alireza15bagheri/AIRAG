@@ -1,5 +1,7 @@
+import { ChatPanel } from './components/ChatPanel'
 import { DocumentList } from './components/DocumentList'
 import { UploadForm } from './components/UploadForm'
+import { useChat } from './hooks/useChat'
 import { useIngestionJobs } from './hooks/useIngestionJobs'
 import './App.css'
 
@@ -15,11 +17,12 @@ function App() {
     remove,
     clearError,
   } = useIngestionJobs()
+  const chat = useChat()
 
   return (
     <main className="app">
       <h1>AIRAG</h1>
-      <p>Retrieval-Augmented Generation - document ingestion dashboard.</p>
+      <p>Retrieval-Augmented Generation - private document Q&amp;A.</p>
 
       <UploadForm
         onUpload={(file) => void upload(file)}
@@ -41,6 +44,14 @@ function App() {
         loading={loading}
         onRefresh={() => void refresh()}
         onDelete={(jobId) => void remove(jobId)}
+      />
+
+      <ChatPanel
+        response={chat.response}
+        loading={chat.loading}
+        error={chat.error}
+        onAsk={(question) => void chat.ask(question)}
+        onDismissError={chat.clearError}
       />
     </main>
   )

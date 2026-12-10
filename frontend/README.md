@@ -1,6 +1,8 @@
 # AIRAG Frontend
 
-React + TypeScript (Vite) frontend for the AIRAG API - Stage E.
+React + TypeScript (Vite) frontend for the AIRAG API - Stage E. The current UI
+combines the document ingestion dashboard (upload, progress, job polling) with a
+grounded chat panel whose clickable citations open the cited passage text.
 
 ## Commands
 
@@ -36,10 +38,10 @@ src/
 │   ├── client.ts     # ApiClient / ApiError / apiClient singleton
 │   ├── types.ts      # mirrors src/airag/api/schemas.py
 │   └── index.ts
-├── components/       # UploadForm, DocumentList
-├── hooks/            # useIngestionJobs (list/upload/delete + polling)
+├── components/       # UploadForm, DocumentList, ChatPanel (+ tests)
+├── hooks/            # useIngestionJobs (upload/polling), useChat (grounded Q&A)
 ├── lib/              # formatBytes / formatTimestamp
-├── App.tsx           # ingestion dashboard shell
+├── App.tsx           # dashboard + chat shell
 ├── App.test.tsx
 ├── main.tsx
 └── index.css

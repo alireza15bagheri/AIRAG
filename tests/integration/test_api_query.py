@@ -195,6 +195,7 @@ class TestQueryEndpoint:
                     "source": "guide.md",
                     "page": 2,
                     "score": 0.9,
+                    "text": "A RAG pipeline retrieves chunks before generation.",
                 }
             ],
             "model": "fake-model",

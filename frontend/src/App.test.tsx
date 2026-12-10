@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * App shell tests (step 9.2): the ingestion dashboard composes the upload
- * form and document list over the ``useIngestionJobs`` hook (mocked here).
+ * App shell tests (steps 9.2-9.3): the page composes the ingestion dashboard
+ * and chat panel over the ``useIngestionJobs`` and ``useChat`` hooks (mocked).
  */
 
 import '@testing-library/jest-dom/vitest'
@@ -10,12 +10,16 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobResponse } from './api'
 import App from './App'
+import type { UseChatResult } from './hooks/useChat'
+import { useChat } from './hooks/useChat'
 import type { UseIngestionJobsResult } from './hooks/useIngestionJobs'
 import { useIngestionJobs } from './hooks/useIngestionJobs'
 
 vi.mock('./hooks/useIngestionJobs', () => ({ useIngestionJobs: vi.fn() }))
+vi.mock('./hooks/useChat', () => ({ useChat: vi.fn() }))
 
 const hookMock = vi.mocked(useIngestionJobs)
+const chatMock = vi.mocked(useChat)
 
 function mockHook(overrides: Partial<UseIngestionJobsResult> = {}): UseIngestionJobsResult {
   const value: UseIngestionJobsResult = {
@@ -31,6 +35,20 @@ function mockHook(overrides: Partial<UseIngestionJobsResult> = {}): UseIngestion
     ...overrides,
   }
   hookMock.mockReturnValue(value)
+  return value
+}
+
+function mockChat(overrides: Partial<UseChatResult> = {}): UseChatResult {
+  const value: UseChatResult = {
+    response: null,
+    loading: false,
+    error: null,
+    ask: vi.fn(),
+    reset: vi.fn(),
+    clearError: vi.fn(),
+    ...overrides,
+  }
+  chatMock.mockReturnValue(value)
   return value
 }
 
@@ -51,19 +69,23 @@ afterEach(cleanup)
 describe('App', () => {
   beforeEach(() => {
     hookMock.mockReset()
+    chatMock.mockReset()
   })
 
-  it('renders the dashboard shell', () => {
+  it('renders the dashboard and chat shell', () => {
     mockHook()
+    mockChat()
 
     render(<App />)
 
     expect(screen.getByRole('heading', { name: 'AIRAG' })).toBeInTheDocument()
     expect(screen.getByText(/no documents yet/i)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Ask your documents' })).toBeInTheDocument()
   })
 
   it('uploads the selected file', async () => {
     const value = mockHook()
+    mockChat()
     render(<App />)
     const file = new File(['hello'], 'notes.txt', { type: 'text/plain' })
 
@@ -73,8 +95,9 @@ describe('App', () => {
     expect(value.upload).toHaveBeenCalledWith(file)
   })
 
-  it('shows and dismisses an error', async () => {
+  it('shows and dismisses an ingestion error', async () => {
     const value = mockHook({ error: 'backend down' })
+    mockChat()
     render(<App />)
 
     expect(screen.getByRole('alert')).toHaveTextContent('backend down')
@@ -86,10 +109,34 @@ describe('App', () => {
 
   it('deletes a terminal document', async () => {
     const value = mockHook({ jobs: [makeJob()] })
+    mockChat()
     render(<App />)
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
 
     expect(value.remove).toHaveBeenCalledWith('job-1')
+  })
+
+  it('asks a grounded question through the chat panel', async () => {
+    mockHook()
+    const chat = mockChat()
+    render(<App />)
+
+    await userEvent.type(screen.getByLabelText('Question'), 'What is RAG?')
+    await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
+
+    expect(chat.ask).toHaveBeenCalledWith('What is RAG?')
+  })
+
+  it('shows and dismisses a chat error', async () => {
+    mockHook()
+    const chat = mockChat({ error: 'query failed' })
+    render(<App />)
+
+    expect(screen.getByRole('alert')).toHaveTextContent('query failed')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+
+    expect(chat.clearError).toHaveBeenCalledTimes(1)
   })
 })
