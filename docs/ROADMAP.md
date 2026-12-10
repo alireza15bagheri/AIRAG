@@ -103,7 +103,7 @@
 - [x] Final error-status mapping across endpoints (8.5)
 - [x] API integration tests expansion (ASGI transport + OpenAPI/Swagger verification) (8.6)
 
-### Phase 9 – Frontend 📋
+### Phase 9 – Frontend 🔄 *(Stage E in progress; 9.1 done)*
 - React + TypeScript setup
 - Document upload & management UI
 - Chat interface with citations
@@ -261,8 +261,9 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 - [x] Coverage ≥85% unit (current: 99% ingestion, 100% API/vector-store/retrieval/generation/config/prompts/context/grounding/service, 1216 tests)
 - [ ] Documentation: `docs/INGESTION.md` with config examples
 
-Start Phase 9: React + TypeScript (Vite) scaffold with an environment-based API base URL and a typed client matching the Stage D OpenAPI contract, then the document upload/status, chat-with-citations and history panels (9.2-9.5).
-### Next step: Stage E → 9.1 Frontend scaffold
+### Next step: Stage E → 9.2 Document UI
+
+Build the document list/upload screen with progress and job-status polling over the typed client, then chat with citations (9.3), history (9.4) and error/accessibility polish (9.5).
 
 
 ---
@@ -276,8 +277,8 @@ Start Phase 9: React + TypeScript (Vite) scaffold with an environment-based API 
 
 ### Verified current state (2026-12-10)
 
-- Last committed snapshot: `59510de feat(api): finalize error-status mapping and correlation headers (step 8.5)`; Stage D step 8.6 (ASGI-transport integration tests and OpenAPI/Swagger verification) is implemented in this working tree and ready to commit - this closes Stage D.
-- Tests: **1216 passing, 1 skipped**; API **100%**, vector store **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
+- Last committed snapshot: `e365e4f test(api): add ASGI integration tests and OpenAPI/Swagger verification (step 8.6)`; Stage E step 9.1 (Vite/React/TypeScript scaffold with a typed API client) is implemented in this working tree and ready to commit.
+- Tests: **1216 passing, 1 skipped** (Python) and **17 passing** (frontend vitest); API **100%**, vector store **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
 - Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**`, `src/airag/generation/**` and `src/airag/api/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()`, generation via `create_ollama_client()`, and the Stage D API now exposes the app factory, health/readiness probes, error envelopes, multipart document upload with background ingestion job records, job/DLQ listing, document deletion with vector cleanup and a grounded query endpoint; the frontend module does not exist yet.
 - `demo/session_1_*.py` are learning scripts with model-free self-tests; they are not production services.
 - `docs/ARCHITECTURE.md`, `DECISIONS.md`, `LEARNING_ROADMAP.md`, `RAG_CONCEPTS.md` contain substantial drafts (1,210 lines total), not placeholders. `docs/DEVELOPMENT_LOG.md` and `docs/API.md` do not exist.
@@ -300,7 +301,7 @@ Start Phase 9: React + TypeScript (Vite) scaffold with an environment-based API 
 | B | 6 | Retrieval service over stored chunks | A (errors/metrics), vector store | ✅ Completed (6.1–6.5) |
 | C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | ✅ Completed (7.1–7.5) |
 | D | 8 | FastAPI REST API exposing ingestion + Q&A | A–C | ✅ Completed (8.1-8.6) |
-| E | 9 | React frontend | D | 📋 |
+| E | 9 | React frontend | D | 🔄 In progress (9.1) |
 | F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | B–D + evaluation harness | 📋 |
 | G | 11 | Production readiness (security, deploy, ops, docs) | A–E | 📋 |
 
@@ -399,14 +400,14 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 
 ---
 
-### Stage E — Phase 9: Frontend 📋
+### Stage E — Phase 9: Frontend 🔄
 
 **Objective:** usable browser UI for document management and grounded chat.
 
 **Scope:** `frontend/` React + TypeScript (Vite), API client, three screens.
 
 **Implementation tasks**
-- [ ] 9.1 Project scaffold, env-based API base URL, typed API client.
+- [x] 9.1 Project scaffold, env-based API base URL, typed API client.
 - [ ] 9.2 Document list/upload with progress and job status polling.
 - [ ] 9.3 Chat interface rendering answer, clickable citations opening source text/page.
 - [ ] 9.4 Conversation history panel persisted in browser storage.
@@ -489,7 +490,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 18. **Done -> Stage D / 8.4 query endpoint:** added `api/routers/query.py`, `QueryRequest`/`QueryResponse`/citation/score schemas, `build_generation_service()`/`get_generation_service()` deps and `generation_service` injection; 19 new tests (1188 total, 1 skipped).
 19. **Done -> Stage D / 8.5 error-status mapping:** finalized the ordered `_STATUS_BY_TYPE` table (incl. explicit `APIError -> 500`), normalized framework `HTTPException`s and unexpected exceptions into the shared envelope with correlation headers; 20 new tests (1208 total, 1 skipped).
 20. **Done -> Stage D / 8.6 ASGI integration tests:** added `tests/integration/test_api_asgi.py` (explicit `httpx.ASGITransport`, OpenAPI route/schema contract, Swagger UI, upload->query->delete round trip, refusal/validation paths); 8 new tests (1216 total, 1 skipped). Stage D complete.
-21. **Next -> Stage E / 9.1 frontend scaffold:** React + TypeScript + Vite app with a typed API client; then document UI, chat with citations and history panels (9.2-9.5).
+21. **Done -> Stage E / 9.1 frontend scaffold:** added `frontend/` (Vite 8 + React 19 + TypeScript 7) with `src/api/types.ts` (Stage D schema mirrors), `src/api/client.ts` (`ApiClient`/`ApiError`/`apiClient`, `VITE_API_BASE_URL`), an app shell and 17 vitest tests (14 client + 3 app); build and oxlint clean. Next: document UI, chat with citations and history panels (9.2-9.5).
 
 > **Sequencing rule:** Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
@@ -724,6 +725,14 @@ Chronological record of the resolved design decisions for each implemented step.
 
 ---
 
+#### Step 9.1 decisions (resolved)
+
+1. `frontend/` is a Vite 8 + React 19 + TypeScript 7 app (official `react-ts` template), linted with oxlint and tested with Vitest 5 + jsdom + Testing Library. No routing or state library yet - 9.1 is a scaffold, not a screen.
+2. `src/api/types.ts` mirrors the Stage D Pydantic schemas (health/readiness, jobs, DLQ, delete, query request/response, error envelope); `src/api/client.ts` exposes `ApiClient`, `ApiError` and a default `apiClient` singleton with one method per endpoint.
+3. The API base URL comes from `VITE_API_BASE_URL` (`.env.example`, typed in `vite-env.d.ts`) with `http://127.0.0.1:8000` as fallback; an explicit constructor value wins and trailing slashes are trimmed. `fetch` is injectable, so client tests need no network or backend.
+4. Non-2xx responses raise `ApiError` parsed from the shared error envelope (type/message/status/correlation ID/details), falling back to the HTTP status and the `x-correlation-id` header for non-JSON bodies.
+5. The app shell renders the configured base URL and a health-check button. Gates: `npm test` (17 tests: 14 client + 3 app), `npm run build` (`tsc -b` + vite build) and `npm run lint` (oxlint) all pass.
+
 ## Appendix B: Phase Completion Summaries
 
 ### Phase 0 Completion Summary
@@ -762,7 +771,7 @@ Chronological record of the resolved design decisions for each implemented step.
 
 ### Phase 2 Deliverables Summary
 
-Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)** in the main body for step IDs, output files and coverage targets. Stages B–D are complete; next step is Stage E – 9.1 frontend scaffold.
+Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)** in the main body for step IDs, output files and coverage targets. Stages B–D are complete; next step is Stage E – 9.2 document UI.
 
 | Deliverable | Status |
 |-------------|--------|

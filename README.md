@@ -3,7 +3,7 @@
 > **A Retrieval-Augmented Generation application built as a structured learning journey.**
 > A portfolio-quality RAG system and a comprehensive educational resource for understanding modern RAG pipelines.
 
-**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · **Next:** Stage E / Phase 9 - Frontend, starting with the 9.1 scaffold.
+**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) 🔄 **In progress** (9.1 scaffold done) · **Next:** 9.2 document list/upload UI.
 
 ---
 
@@ -46,7 +46,7 @@ Key principle - **grounding**: the LLM never uses parametric knowledge. Answers 
 | Grounded generation | ✅ | Ollama client, prompt templates, context assembly, refusal gate, citations |
 | FastAPI REST API | 🔄 | Upload, jobs, DLQ, documents, delete and query endpoints; streaming pending |
 | Conversation history | 📋 | Planned - multi-turn dialogue support |
-| React frontend | 📋 | Planned - document UI, chat interface, citations (Phase 9) |
+| React frontend | 🔄 | Vite + React + TypeScript scaffold and typed API client (9.1); document UI, chat and history planned (9.2-9.5) |
 | Advanced RAG | 📋 | Planned - hybrid search, reranking, query rewriting (Phase 10) |
 | Production readiness | 📋 | Planned - Docker, monitoring, security (Phase 11) |
 
@@ -134,6 +134,16 @@ Swagger UI: <http://127.0.0.1:8000/docs> · OpenAPI: <http://127.0.0.1:8000/open
 PYTHONPATH=src python -m pytest
 ```
 
+### Run the Frontend
+
+```bash
+cd frontend
+npm install
+cp .env.example .env       # VITE_API_BASE_URL=http://127.0.0.1:8000
+npm run dev                # http://localhost:5173
+npm test                   # vitest
+```
+
 ---
 
 ## API Endpoints
@@ -175,6 +185,7 @@ airag/
 ├── config/                 # ingestion.yaml sample (pipeline + retrieval)
 ├── demo/                   # Phase 1 learning scripts
 ├── docs/                   # architecture, roadmap, decisions, RAG concepts
+├── frontend/               # React + TypeScript (Vite) frontend (Stage E)
 ├── src/airag/
 │   ├── api/                # FastAPI app, routers, schemas (Stage D)
 │   ├── generation/         # Ollama client, prompts, context, grounding (Stage C)
@@ -201,11 +212,11 @@ airag/
 | 6 | Retrieval pipeline (6.1-6.5) | ✅ Complete |
 | 7 | LLM integration & generation (7.1-7.5) | ✅ Complete |
 | 8 | FastAPI RAG API (8.1-8.6) | ✅ Complete |
-| 9 | React frontend (9.1-9.5) | 📋 Planned |
+| 9 | React frontend (9.1-9.5) | 🔄 In progress (9.1 done) |
 | 10 | Advanced RAG (10.1-10.5) | 📋 Planned |
 | 11 | Production readiness (11.1-11.7) | 📋 Planned |
 
-**Next step:** Stage E / Phase 9 - 9.1 frontend scaffold (React + TypeScript + Vite, env-based API base URL, typed API client), followed by document UI, chat with citations and history panels (9.2-9.5).
+**Next step:** 9.2 - document list/upload UI with progress and job-status polling, then chat with citations (9.3), history (9.4) and error/accessibility polish (9.5).
 
 The full step-by-step plan, stage execution status and design decisions live in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -231,7 +242,7 @@ The full step-by-step plan, stage execution status and design decisions live in 
 | Integration | Service interactions, API endpoints (TestClient + `httpx.ASGITransport`) | `pytest`, `httpx` |
 | E2E | Full pipeline (planned) | `pytest`, fixtures |
 
-Current snapshot: **1216 passing, 1 skipped** (unit + API integration, model-free - no Ollama, no model download).
+Current snapshot: **1216 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download) and **17 passing** in `frontend/` (vitest: typed client + app smoke tests).
 
 ```bash
 # Full suite
