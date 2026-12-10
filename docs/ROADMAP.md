@@ -103,7 +103,7 @@
 - [x] Final error-status mapping across endpoints (8.5)
 - [x] API integration tests expansion (ASGI transport + OpenAPI/Swagger verification) (8.6)
 
-### Phase 9 – Frontend 🔄 *(Stage E in progress; 9.1-9.3 done)*
+### Phase 9 – Frontend 🔄 *(Stage E in progress; 9.1-9.4 done)*
 - React + TypeScript setup
 - Document upload & management UI
 - Chat interface with citations
@@ -261,9 +261,9 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 - [x] Coverage ≥85% unit (current: 99% ingestion, 100% API/vector-store/retrieval/generation/config/prompts/context/grounding/service, 1216 tests)
 - [ ] Documentation: `docs/INGESTION.md` with config examples
 
-### Next step: Stage E → 9.4 Conversation history
+### Next step: Stage E → 9.5 Error, empty states and accessibility
 
-Build the browser-persisted conversation history panel over the 9.3 chat, then error/accessibility polish (9.5).
+Polish the dashboard and chat error/empty states and basic accessibility after the 9.4 conversation history, then close Stage E.
 
 
 ---
@@ -277,9 +277,9 @@ Build the browser-persisted conversation history panel over the 9.3 chat, then e
 
 ### Verified current state (2026-12-10)
 
-- Last committed snapshot: `eb3e242 docs: add AGENTS.md instructions for AI coding agents`; Stage E step 9.3 (chat interface with clickable citations and source previews) is implemented in this working tree and ready to commit.
-- Tests: **1216 passing, 1 skipped** (Python) and **66 passing** (frontend vitest); API **100%**, vector store **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
-- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**`, `src/airag/generation/**` and `src/airag/api/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()`, generation via `create_ollama_client()`, and the Stage D API now exposes the app factory, health/readiness probes, error envelopes, multipart document upload with background ingestion job records, job/DLQ listing, document deletion with vector cleanup and a grounded query endpoint; the frontend provides the ingestion dashboard and grounded chat UI (9.1-9.3).
+- Last committed snapshot: `4466cf3 feat(frontend): add chat interface with clickable citations (step 9.3)`; Stage E step 9.4 (browser-persisted conversation history) is implemented in this working tree and ready to commit.
+- Tests: **1216 passing, 1 skipped** (Python) and **93 passing** (frontend vitest); API **100%**, vector store **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
+- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**`, `src/airag/generation/**` and `src/airag/api/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()`, generation via `create_ollama_client()`, and the Stage D API now exposes the app factory, health/readiness probes, error envelopes, multipart document upload with background ingestion job records, job/DLQ listing, document deletion with vector cleanup and a grounded query endpoint; the frontend provides the ingestion dashboard, grounded chat and browser-persisted conversation history (9.1-9.4).
 - `demo/session_1_*.py` are learning scripts with model-free self-tests; they are not production services.
 - `docs/ARCHITECTURE.md`, `DECISIONS.md`, `LEARNING_ROADMAP.md`, `RAG_CONCEPTS.md` contain substantial drafts (1,210 lines total), not placeholders. `docs/DEVELOPMENT_LOG.md` and `docs/API.md` do not exist.
 
@@ -289,7 +289,7 @@ Build the browser-persisted conversation history panel over the 9.3 chat, then e
 |----------|-------|------------------|
 | ✅ Completed | Phases 0-2 (Phase 2 steps 2.1.1-2.6.4), Phase 6 steps 6.1-6.5 and Phase 7 steps 7.1-7.5 | Loaders, factory, models, metadata, 3 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing, evaluation harness, config-driven retriever factory, a retrying typed Ollama client with config/env wiring, validated grounded prompt/citation templates, a deduplicated token-budgeted context assembler, a zero-LLM-call grounding gate, and a streaming/non-streaming generation service; all unit-tested |
 | ✅ Completed | API (Stage D, 8.1-8.6) | App factory/health/readiness/error wiring, document upload with background jobs, document/job/DLQ listing + delete, grounded query endpoint, finalized error-status mapping and ASGI/OpenAPI integration tests |
-| 🔄 In progress | Frontend (Stage E, 9.1-9.3) | Ingestion dashboard and grounded chat with clickable citation previews are implemented; history and error/accessibility polish remain (9.4-9.5) |
+| 🔄 In progress | Frontend (Stage E, 9.1-9.4) | Ingestion dashboard, grounded chat with clickable citation previews and persisted conversation history are implemented; error/empty-state and accessibility polish remains (9.5) |
 | 📋 Planned | Advanced RAG, production readiness | Existing README Phases 10-11; advanced RAG/production work is not started |
 | 🚫 Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `Dockerfile`, `docker-compose.yml`, `scripts/`, E2E tests | Verified by file listing |
 | ⚠️ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See [Appendix C](#appendix-c-known-issues-risks-and-technical-debt) |
@@ -302,7 +302,7 @@ Build the browser-persisted conversation history panel over the 9.3 chat, then e
 | B | 6 | Retrieval service over stored chunks | A (errors/metrics), vector store | ✅ Completed (6.1–6.5) |
 | C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | ✅ Completed (7.1–7.5) |
 | D | 8 | FastAPI REST API exposing ingestion + Q&A | A–C | ✅ Completed (8.1-8.6) |
-| E | 9 | React frontend | D | 🔄 In progress (9.1-9.3) |
+| E | 9 | React frontend | D | 🔄 In progress (9.1-9.4) |
 | F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | B–D + evaluation harness | 📋 |
 | G | 11 | Production readiness (security, deploy, ops, docs) | A–E | 📋 |
 
@@ -411,7 +411,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 - [x] 9.1 Project scaffold, env-based API base URL, typed API client.
 - [x] 9.2 Document list/upload with progress and job status polling.
 - [x] 9.3 Chat interface rendering answer, clickable citations opening source text/page.
-- [ ] 9.4 Conversation history panel persisted in browser storage.
+- [x] 9.4 Conversation history panel persisted in browser storage.
 - [ ] 9.5 Error/empty states and basic accessibility.
 
 **Dependencies:** Stage D API contract. Deliverables: `frontend/`, `npm run dev` and build instructions.
@@ -494,6 +494,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 21. **Done -> Stage E / 9.1 frontend scaffold:** added `frontend/` (Vite 8 + React 19 + TypeScript 7) with `src/api/types.ts` (Stage D schema mirrors), `src/api/client.ts` (`ApiClient`/`ApiError`/`apiClient`, `VITE_API_BASE_URL`), an app shell and 17 vitest tests (14 client + 3 app); build and oxlint clean. Next: document UI, chat with citations and history panels (9.2-9.5).
 22. **Done -> Stage E / 9.2 document dashboard:** added `hooks/useIngestionJobs.ts` (list/upload/delete + polling while jobs are active), `components/UploadForm.tsx` (file picker + byte progress) and `components/DocumentList.tsx` (status table, delete for terminal jobs), XHR upload progress in the API client, `lib/format.ts`, and 31 new vitest tests (48 total); build and oxlint clean. Next: 9.3 chat interface.
 23. **Done -> Stage E / 9.3 chat interface:** added `hooks/useChat.ts`, `components/ChatPanel.tsx` (grounded answer, refusal/error states, clickable citations with source text previews and a retrieved-passage fallback), the additive `/query` result `text` field, and 18 new vitest tests (66 total); build and oxlint clean. Next: 9.4 conversation history.
+24. **Done -> Stage E / 9.4 conversation history:** added `lib/chatHistory.ts` (versioned `localStorage` key `airag.chat.history.v1`, untrusted-JSON normalization, 20-entry cap, duplicate handling, graceful storage failure), `components/ConversationHistory.tsx` (newest-first list, active state, remove/clear controls) and history/restore/remove/clear support in `hooks/useChat.ts`; 27 new vitest tests (93 total); build and oxlint clean. Next: 9.5 error/empty states and accessibility.
 
 > **Sequencing rule:** Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
@@ -752,6 +753,14 @@ Chronological record of the resolved design decisions for each implemented step.
 4. The Stage D `/query` contract gained an additive `text` field on `RetrievalScoreResponse` (default `""`), and the router maps `RetrievalResult.text` into it so citations open the actual cited source text rather than metadata alone. This is backward-compatible with pre-9.3 payloads; `types.ts` mirrors `text?: string | null` defensively, and the integration payload/round-trip expectations were updated.
 5. Tests remain model-free and network-free: 18 new vitest tests cover the hook (ask/trim/error/concurrency/reset) and ChatPanel (form, loading, answer, citations/preview, refusal, passage fallback, error dismissal, selection reset), with the app-shell mocks updated. Gates: 66 vitest tests pass, `npm run build` and `npm run lint` (oxlint) are clean; Python 1216 passed, 1 skipped; scoped ruff and mypy clean.
 
+#### Step 9.4 decisions (resolved)
+
+1. `lib/chatHistory.ts` owns browser persistence under the versioned key `airag.chat.history.v1`. Stored JSON is treated as untrusted: each entry and response is normalized field by field, malformed records and duplicate IDs are dropped, page numbers must be positive integers, and the list is capped at 20 entries (newest first). Missing, disabled, private-mode or quota-limited storage degrades to an in-memory session instead of failing the UI.
+2. `hooks/useChat.ts` owns both the live Q&A state and the persisted history. Successful answers are prepended with an injectable ID/clock, every history change is written to storage, and `restore` replays a stored response without another API call. `removeHistory` clears the displayed answer only when the active entry is removed; `clearHistory` empties both the list and the current answer. Failed requests never enter history, and the in-flight/unmount guards from 9.3 remain.
+3. `components/ConversationHistory.tsx` is presentational and rendered beside the chat panel: newest-first entries show question, Grounded/Refused state and a formatted UTC timestamp, the active entry uses `aria-pressed`, and remove/clear controls have explicit accessible names. An empty-history message is shown when there is nothing stored.
+4. Persistence is browser-local and additive: no backend or `/query` contract change was needed, history survives reloads (not tab sessions via `sessionStorage`), and `storage: null` disables persistence for tests or constrained environments. Tests inject an in-memory `Storage`, deterministic IDs and a fixed clock, so no real browser state or network is touched.
+5. Tests remain model-free and network-free: 27 new vitest tests cover the storage/normalization layer (11), the expanded chat hook (9) and the history panel (6), plus an app-shell integration test. Gates: 93 vitest tests pass, `npm run build` and `npm run lint` (oxlint) are clean; Python 1216 passed, 1 skipped; scoped ruff and mypy clean.
+
 ## Appendix B: Phase Completion Summaries
 
 ### Phase 0 Completion Summary
@@ -790,7 +799,7 @@ Chronological record of the resolved design decisions for each implemented step.
 
 ### Phase 2 Deliverables Summary
 
-Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)** in the main body for step IDs, output files and coverage targets. Stages B–D are complete; next step is Stage E – 9.4 conversation history.
+Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)** in the main body for step IDs, output files and coverage targets. Stages B–D are complete; next step is Stage E – 9.5 error, empty states and accessibility.
 
 | Deliverable | Status |
 |-------------|--------|

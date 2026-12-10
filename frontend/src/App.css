@@ -261,3 +261,101 @@ button:disabled {
 .chat-loading {
   margin-top: 1rem;
 }
+
+.chat-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 1.5rem;
+  align-items: start;
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid rgba(127, 127, 127, 0.35);
+}
+
+.chat-layout .chat-panel {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.conversation-history {
+  padding: 1rem;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 8px;
+}
+
+.history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.history-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.history-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.history-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid rgba(127, 127, 127, 0.25);
+}
+
+.history-item:first-child {
+  border-top: 0;
+}
+
+.history-entry {
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.history-entry[aria-pressed='true'] {
+  border-radius: 6px;
+  background: rgba(21, 101, 192, 0.18);
+}
+
+.history-question {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.history-meta {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  opacity: 0.65;
+}
+
+.history-remove {
+  padding: 0.2rem 0.3rem;
+  border: 0;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.history-remove:hover {
+  opacity: 1;
+}
+
+@media (max-width: 760px) {
+  .chat-layout {
+    grid-template-columns: 1fr;
+  }
+}

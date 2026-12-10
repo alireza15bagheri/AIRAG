@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobResponse } from './api'
 import App from './App'
 import type { UseChatResult } from './hooks/useChat'
+import type { ConversationEntry } from './lib/chatHistory'
 import { useChat } from './hooks/useChat'
 import type { UseIngestionJobsResult } from './hooks/useIngestionJobs'
 import { useIngestionJobs } from './hooks/useIngestionJobs'
@@ -43,13 +44,33 @@ function mockChat(overrides: Partial<UseChatResult> = {}): UseChatResult {
     response: null,
     loading: false,
     error: null,
+    history: [],
+    activeHistoryId: null,
     ask: vi.fn(),
+    restore: vi.fn(),
+    removeHistory: vi.fn(),
+    clearHistory: vi.fn(),
     reset: vi.fn(),
     clearError: vi.fn(),
     ...overrides,
   }
   chatMock.mockReturnValue(value)
   return value
+}
+
+function makeEntry(): ConversationEntry {
+  return {
+    id: 'h1',
+    createdAt: '2026-12-10T08:15:00Z',
+    response: {
+      question: 'What is RAG?',
+      answer: 'RAG retrieves chunks first.',
+      citations: [],
+      refused: false,
+      reason: 'grounded',
+      results: [],
+    },
+  }
 }
 
 function makeJob(overrides: Partial<JobResponse> = {}): JobResponse {
@@ -81,6 +102,7 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'AIRAG' })).toBeInTheDocument()
     expect(screen.getByText(/no documents yet/i)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Ask your documents' })).toBeInTheDocument()
+    expect(screen.getByText('No conversation history yet.')).toBeInTheDocument()
   })
 
   it('uploads the selected file', async () => {
@@ -138,5 +160,23 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
 
     expect(chat.clearError).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores, removes and clears persisted history', async () => {
+    mockHook()
+    const entry = makeEntry()
+    const chat = mockChat({ history: [entry], activeHistoryId: entry.id })
+    render(<App />)
+
+    await userEvent.click(screen.getByRole('button', { name: /Grounded/ }))
+    expect(chat.restore).toHaveBeenCalledWith(entry)
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Remove history item: What is RAG?' }),
+    )
+    expect(chat.removeHistory).toHaveBeenCalledWith('h1')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(chat.clearHistory).toHaveBeenCalledTimes(1)
   })
 })

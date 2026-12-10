@@ -24,7 +24,7 @@ or refused without any LLM call when context is insufficient.
 - **Storage:** embedded ChromaDB only - no relational database. The only external
   service is Ollama (and only for real generation, never in tests).
 - **Development stage:** Phases 0-8 complete (Stage D API finished), Phase 9 (frontend)
-  in progress - 9.1-9.3 done, next 9.4. `README.md` is the home page and
+  in progress - 9.1-9.4 done, next 9.5. `README.md` is the home page and
   `docs/ROADMAP.md` is the authoritative plan/decision log.
 
 ---
@@ -48,9 +48,9 @@ tests/
 └── fixtures/            # queries.jsonl labelled retrieval cases (no binary fixtures)
 frontend/src/
 ├── api/                 # ApiClient/ApiError + TypeScript mirrors of API schemas
-├── components/          # UploadForm, DocumentList, ChatPanel
-├── hooks/               # useIngestionJobs (ingestion), useChat (grounded Q&A)
-└── lib/                 # formatting helpers
+├── components/          # UploadForm, DocumentList, ChatPanel, ConversationHistory
+├── hooks/               # useIngestionJobs (ingestion), useChat (Q&A + history)
+└── lib/                 # chatHistory persistence, formatting helpers
 config/ingestion.yaml    # sample pipeline + retrieval + generation configuration
 docs/                    # ROADMAP.md, ARCHITECTURE.md, DECISIONS.md,
                          #   LEARNING_ROADMAP.md, RAG_CONCEPTS.md
@@ -114,9 +114,10 @@ Dependencies point downward: **api → generation → retrieval → ingestion pr
   `ContextAssembler.from_settings()` / `GroundingGate.from_settings()` → YAML/JSON file
   → explicit arguments/CLI flags. New settings must follow this bridge; never read
   `os.environ` directly in modules.
-- **Frontend:** `App` → `useIngestionJobs` / `useChat` hooks → `ApiClient`. Components
-  stay presentational. New HTTP calls belong in `api/client.ts` with types in
-  `api/types.ts`.
+- **Frontend:** `App` → `useIngestionJobs` / `useChat` hooks → `ApiClient`. Chat
+  history persists in `localStorage` via `lib/chatHistory.ts` (versioned key,
+  normalized reads, graceful fallback); components stay presentational. New HTTP
+  calls belong in `api/client.ts` with types in `api/types.ts`.
 
 ---
 
@@ -172,7 +173,7 @@ PYTHONPATH=src .venv/Scripts/python.exe -m src.airag.retrieval.evaluation --k 3
 # --- Frontend ------------------------------------------------------------
 cd frontend
 npm install
-npm test            # vitest: 66 passed
+npm test            # vitest: 93 passed
 npm run build       # tsc -b && vite build
 npm run lint        # oxlint
 npm run dev         # http://localhost:5173
@@ -208,7 +209,7 @@ section in `pyproject.toml` is ignored with a warning. `frontend/.env` (from
   held at 100%; ingestion at 99%. New code must be fully covered.
 - **Every behavior change needs tests**, named for the behavior
   (`test_unknown_job_is_404`). Run the full suite before finishing.
-- **Current baselines:** Python - 1216 passed, 1 skipped; frontend - 66 passed.
+- **Current baselines:** Python - 1216 passed, 1 skipped; frontend - 93 passed.
 
 ---
 
@@ -262,7 +263,7 @@ section in `pyproject.toml` is ignored with a warning. `frontend/.env` (from
   existing code looks the way it does.
 - **Baseline:** run `PYTHONPATH=src .venv/Scripts/python.exe -m pytest -q` first - it
   should report 1216 passed, 1 skipped. For UI work also run `npm test` in `frontend/`
-  (66 passed).
+  (93 passed).
 - **Plan:** assign the task to an owning layer by concern - parsing/chunking/embedding
   → `ingestion`, ranking/filters → `retrieval`, prompt/grounding/answer quality →
   `generation`, HTTP contracts → `api`, UI → `frontend`. Check the decision log for

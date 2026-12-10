@@ -1,4 +1,5 @@
 import { ChatPanel } from './components/ChatPanel'
+import { ConversationHistory } from './components/ConversationHistory'
 import { DocumentList } from './components/DocumentList'
 import { UploadForm } from './components/UploadForm'
 import { useChat } from './hooks/useChat'
@@ -46,13 +47,22 @@ function App() {
         onDelete={(jobId) => void remove(jobId)}
       />
 
-      <ChatPanel
-        response={chat.response}
-        loading={chat.loading}
-        error={chat.error}
-        onAsk={(question) => void chat.ask(question)}
-        onDismissError={chat.clearError}
-      />
+      <div className="chat-layout">
+        <ChatPanel
+          response={chat.response}
+          loading={chat.loading}
+          error={chat.error}
+          onAsk={(question) => void chat.ask(question)}
+          onDismissError={chat.clearError}
+        />
+        <ConversationHistory
+          entries={chat.history}
+          activeId={chat.activeHistoryId}
+          onSelect={chat.restore}
+          onRemove={chat.removeHistory}
+          onClear={chat.clearHistory}
+        />
+      </div>
     </main>
   )
 }
