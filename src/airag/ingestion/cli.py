@@ -122,7 +122,7 @@ def create_parser() -> argparse.ArgumentParser:
         "--config", type=Path, help="YAML/JSON config file (config/ingestion.yaml)"
     )
     ingest_parser.add_argument(
-        "--chunker", choices=("fixed", "sentence", "semantic"),
+        "--chunker", choices=("fixed", "sentence", "semantic", "parent_child"),
         help="Override the chunking strategy from config"
     )
     ingest_parser.add_argument(

@@ -1,9 +1,11 @@
 # AIRAG ingestion defaults (step 2.5.2)
 # CLI overrides: --chunker, --chunk-size, --overlap, --no-recursive, --dlq
-chunker: fixed              # fixed | sentence | semantic
-chunk_size: 500
-overlap: 50
+chunker: fixed              # fixed | sentence | semantic | parent_child
+chunk_size: 500             # child chunk size for parent_child
+overlap: 50                 # child overlap for parent_child
 length_unit: char           # char | token
+parent_chunk_size: 2000     # parent size for parent_child (must exceed chunk_size)
+parent_candidate_multiplier: 2  # child candidates per final expanded result
 
 embedding_model: all-MiniLM-L6-v2
 embedding_batch_size: 32

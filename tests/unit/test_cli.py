@@ -166,6 +166,12 @@ class TestIngestCommand:
         assert args.checkpoint is None
         assert args.progress is False
 
+    def test_parent_child_chunker_choice_is_accepted(self) -> None:
+        args = create_parser().parse_args(
+            ["ingest", "docs", "--chunker", "parent_child"]
+        )
+        assert args.chunker == "parent_child"
+
     def test_human_output(
         self,
         cli_tree: Path,

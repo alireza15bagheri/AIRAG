@@ -18,7 +18,7 @@ from typing import Any, cast
 
 from src.airag.ingestion.exceptions import ValidationError
 
-VALID_CHUNKERS = ("fixed", "sentence", "semantic")
+VALID_CHUNKERS = ("fixed", "sentence", "semantic", "parent_child")
 VALID_LENGTH_UNITS = ("char", "token")
 VALID_RETRIEVAL_STRATEGIES = ("dense", "hybrid")
 
@@ -28,10 +28,15 @@ class IngestionConfig:
     """Validated ingestion settings.
 
     Attributes:
-        chunker: One of ``fixed``, ``sentence`` or ``semantic``.
-        chunk_size: Maximum chunk length in ``length_unit`` units.
-        overlap: Overlap between adjacent chunks.
+        chunker: One of ``fixed``, ``sentence``, ``semantic`` or
+            ``parent_child``.
+        chunk_size: Maximum child chunk length in ``length_unit`` units.
+        overlap: Overlap between adjacent child chunks.
         length_unit: ``char`` or ``token``.
+        parent_chunk_size: Maximum parent chunk length for parent-child
+            chunking; must exceed ``chunk_size`` when that strategy is used.
+        parent_candidate_multiplier: Child candidates fetched per final result
+            when expanding parent-child retrieval (10.4).
         embedding_model: SentenceTransformer model name.
         embedding_batch_size: Texts per embedding encoder call.
         cache_size: Embedding LRU cache size; 0 disables caching.
@@ -66,6 +71,8 @@ class IngestionConfig:
     chunk_size: int = 500
     overlap: int = 50
     length_unit: str = "char"
+    parent_chunk_size: int = 2000
+    parent_candidate_multiplier: int = 2
     embedding_model: str = "all-MiniLM-L6-v2"
     embedding_batch_size: int = 32
     cache_size: int = 1024
@@ -111,6 +118,25 @@ class IngestionConfig:
         if self.length_unit not in VALID_LENGTH_UNITS:
             raise ValidationError(
                 f"length_unit must be 'char' or 'token', got {self.length_unit!r}"
+            )
+        if (
+            isinstance(self.parent_chunk_size, bool)
+            or not isinstance(self.parent_chunk_size, int)
+            or self.parent_chunk_size <= 0
+        ):
+            raise ValidationError("parent_chunk_size must be a positive integer")
+        if self.chunker == "parent_child" and self.parent_chunk_size <= self.chunk_size:
+            raise ValidationError(
+                "parent_chunk_size must be greater than chunk_size "
+                "for parent_child chunking"
+            )
+        if (
+            isinstance(self.parent_candidate_multiplier, bool)
+            or not isinstance(self.parent_candidate_multiplier, int)
+            or self.parent_candidate_multiplier <= 0
+        ):
+            raise ValidationError(
+                "parent_candidate_multiplier must be a positive integer"
             )
         if self.embedding_batch_size <= 0:
             raise ValidationError("embedding_batch_size must be greater than zero")
@@ -268,6 +294,12 @@ class IngestionConfig:
             chunker=chunker,
             chunk_size=int(getattr(settings, "chunk_size", 500)),
             overlap=int(getattr(settings, "chunk_overlap", 50)),
+            parent_chunk_size=int(
+                getattr(settings, "parent_chunk_size", 2000)
+            ),
+            parent_candidate_multiplier=int(
+                getattr(settings, "parent_candidate_multiplier", 2)
+            ),
             embedding_model=str(
                 getattr(settings, "embedding_model", "all-MiniLM-L6-v2")
             ),
@@ -387,6 +419,7 @@ def create_components(
     """
     from src.airag.ingestion.chunking.base import ChunkConfig
     from src.airag.ingestion.chunking.fixed import FixedSizeChunker
+    from src.airag.ingestion.chunking.parent_child import ParentChildChunker
     from src.airag.ingestion.chunking.semantic import SemanticChunker
     from src.airag.ingestion.chunking.sentence import SentenceAwareChunker
     from src.airag.ingestion.embedding import EmbeddingService
@@ -408,6 +441,11 @@ def create_components(
         chunker: Any = FixedSizeChunker(chunk_config)
     elif config.chunker == "sentence":
         chunker = SentenceAwareChunker(chunk_config)
+    elif config.chunker == "parent_child":
+        chunker = ParentChildChunker(
+            chunk_config,
+            parent_chunk_size=config.parent_chunk_size,
+        )
     else:
         chunker = SemanticChunker(chunk_config, embedder=embedder)
 

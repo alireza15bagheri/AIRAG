@@ -3,7 +3,7 @@
 > **A Retrieval-Augmented Generation application built as a structured learning journey.**
 > A portfolio-quality RAG system and a comprehensive educational resource for understanding modern RAG pipelines.
 
-**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG) 🔄 **In progress** - 10.1 hybrid retrieval ✅ · 10.2 cross-encoder reranking ✅ · 10.3 query rewriting / multi-query ✅ · **Next:** 10.4 parent-child chunking.
+**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG) 🔄 **In progress** - 10.1 hybrid retrieval ✅ · 10.2 cross-encoder reranking ✅ · 10.3 query rewriting / multi-query ✅ · 10.4 parent-child chunking ✅ · **Next:** 10.5 evaluation report.
 
 ---
 
@@ -40,18 +40,19 @@ Key principle - **grounding**: the LLM never uses parametric knowledge. Answers 
 |---------|--------|-------------|
 | Document ingestion (PDF, MD, TXT, DOCX) | ✅ | Loaders + factory + recursive service + CLI pipeline |
 | Text extraction & normalization | ✅ | Metadata preserved, encoding/whitespace normalized, errors wrapped |
-| Configurable text chunking | ✅ | Fixed-size, sentence-aware and semantic strategies |
+| Configurable text chunking | ✅ | Fixed-size, sentence-aware, semantic and parent-child strategies |
 | Embeddings & vector store | ✅ | Sentence Transformers + ChromaDB (idempotent upserts, delete by source) |
 | Semantic retrieval | ✅ | Top-k/thresholds/filters + evaluation harness (recall, precision, MRR) |
 | Hybrid retrieval | ✅ | BM25 + dense candidates fused with configurable normalized weights; opt-in via `retrieval_strategy: hybrid` (10.1) |
 | Cross-encoder reranking | ✅ | Lazily loaded cross-encoder reranks a deeper candidate pool into sigmoid relevance scores; opt-in via `enable_reranking: true` (10.2) |
 | Query rewriting / multi-query | ✅ | Cached rule-based phrase rewriting retrieves multiple query variants and fuses by max score; opt-in via `enable_multi_query: true` (10.3) |
+| Parent-child chunking | ✅ | Small child chunks are indexed for retrieval and expanded to larger sentence-aware parent chunks before prompting; opt-in via `chunker: parent_child` (10.4) |
 | Grounded generation | ✅ | Ollama client, prompt templates, context assembly, refusal gate, citations |
 | FastAPI REST API | 🔄 | Upload, jobs, DLQ, documents, delete and query endpoints; streaming pending |
 | Conversation history | ✅ | Browser-persisted Q&A history with restore/remove/clear (9.4); backend multi-turn dialogue remains planned |
 | React frontend | ✅ | Vite + React + TypeScript, typed client, upload progress, job polling, grounded chat with clickable citations and source previews, persisted conversation history and accessible error/empty states (9.1-9.5) |
 | Accessibility | ✅ | Skip link, labelled controls, live regions, busy states, upload validation, focus-managed source previews and responsive table layout (9.5) |
-| Advanced RAG | 🔄 | Hybrid retrieval (10.1), cross-encoder reranking (10.2) and multi-query rewriting (10.3) done; parent-child chunking and the final A/B report planned (10.4-10.5) |
+| Advanced RAG | 🔄 | Hybrid retrieval (10.1), cross-encoder reranking (10.2), multi-query rewriting (10.3) and parent-child chunking (10.4) done; the final A/B report is planned (10.5) |
 | Production readiness | 📋 | Planned - Docker, monitoring, security (Phase 11) |
 
 ---
@@ -193,8 +194,8 @@ airag/
 ├── src/airag/
 │   ├── api/                # FastAPI app, routers, schemas (Stage D)
 │   ├── generation/         # Ollama client, prompts, context, grounding (Stage C)
-│   ├── ingestion/          # loaders, chunking, embeddings, pipeline, CLI
-│   ├── retrieval/          # Dense + BM25/hybrid + multi-query rewriting + reranking, evaluation (Stages B/F)
+│   ├── ingestion/          # loaders, fixed/sentence/semantic/parent-child chunking, embeddings, pipeline, CLI
+│   ├── retrieval/          # Dense + BM25/hybrid + multi-query + reranking + parent expansion, evaluation (Stages B/F)
 │   └── config.py           # Pydantic settings
 ├── tests/                  # unit/ + integration/
 ├── pyproject.toml
@@ -217,10 +218,10 @@ airag/
 | 7 | LLM integration & generation (7.1-7.5) | ✅ Complete |
 | 8 | FastAPI RAG API (8.1-8.6) | ✅ Complete |
 | 9 | React frontend (9.1-9.5) | ✅ Complete |
-| 10 | Advanced RAG (10.1-10.5) | 🔄 In progress (10.1 ✅, 10.2 ✅, 10.3 ✅) |
+| 10 | Advanced RAG (10.1-10.5) | 🔄 In progress (10.1 ✅, 10.2 ✅, 10.3 ✅, 10.4 ✅) |
 | 11 | Production readiness (11.1-11.7) | 📋 Planned |
 
-**Next step:** 10.4 - Parent-child chunking strategy implementing the same `Chunker` protocol, measured against the Stage B labelled evaluation set.
+**Next step:** 10.5 - Evaluation report comparing baseline retrieval against hybrid, reranking, multi-query and parent-child strategies on the Stage B labelled set.
 
 The full step-by-step plan, stage execution status and design decisions live in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -246,7 +247,7 @@ The full step-by-step plan, stage execution status and design decisions live in 
 | Integration | Service interactions, API endpoints (TestClient + `httpx.ASGITransport`) | `pytest`, `httpx` |
 | E2E | Full pipeline (planned) | `pytest`, fixtures |
 
-Current snapshot: **1631 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker and rewriter tests inject fake scorers/rewriters) and **101 passing** in `frontend/` (vitest: typed client, upload progress, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, config wiring) are at 100% coverage.
+Current snapshot: **1711 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker/rewriter/parent-child tests inject fakes and never load models) and **101 passing** in `frontend/` (vitest: typed client, upload progress, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, parent expansion, config wiring) and the parent-child chunker are at 100% coverage.
 
 ```bash
 # Full suite
@@ -272,6 +273,7 @@ python -m ruff check src/airag tests
 - `section` metadata is not yet defined for non-markdown formats.
 - Hybrid retrieval (10.1) and cross-encoder reranking (10.2) are opt-in and use different score scales than dense cosine; recalibrate retrieval/grounding thresholds before enabling either. Reranking also downloads the cross-encoder model on first use.
 - Multi-query rewriting (10.3) is opt-in and does nothing until `query_rewrites` contains phrase alternatives. Fusion keeps the base retriever's max score, so thresholds stay meaningful, but real quality gains are measured in step 10.5.
+- Parent-child chunking (10.4) is opt-in via `chunker: parent_child`; automatic parent expansion is wired only for that strategy. Parent text is duplicated in each child's metadata, parents are sentence-aligned and non-overlapping, and a single sentence longer than the parent/child limit is kept intact. Real quality gains are measured in step 10.5.
 - API streaming responses are not exposed yet (`answer_stream()` exists in the service).
 
 ---

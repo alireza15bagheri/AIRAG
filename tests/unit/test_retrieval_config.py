@@ -27,6 +27,7 @@ from src.airag.retrieval import (
     CrossEncoderReranker,
     HybridRetriever,
     MultiQueryRetriever,
+    ParentExpandingRetriever,
     QueryPreprocessor,
     RerankingRetriever,
     RetrievalResult,
@@ -142,6 +143,8 @@ class TestRetrievalFields:
         assert config.multi_query_candidate_multiplier == 2
         assert config.multi_query_cache_size == 256
         assert config.query_rewrites == {}
+        assert config.parent_chunk_size == 2000
+        assert config.parent_candidate_multiplier == 2
         assert config.generation == {}
 
     def test_generation_section_round_trips(self) -> None:
@@ -181,6 +184,8 @@ class TestRetrievalFields:
             multi_query_candidate_multiplier=3,
             multi_query_cache_size=32,
             query_rewrites={"faq": ["help", "questions"]},
+            parent_chunk_size=4000,
+            parent_candidate_multiplier=3,
         )
 
         rebuilt = IngestionConfig(**config.to_dict())
@@ -236,6 +241,26 @@ class TestRetrievalFields:
             ({"query_rewrites": {"faq": []}}, "query_rewrites values"),
             ({"query_rewrites": {"faq": [""]}}, "query_rewrites values"),
             ({"query_rewrites": {"faq": [1]}}, "query_rewrites values"),
+            ({"parent_chunk_size": 0}, "parent_chunk_size must be a positive"),
+            ({"parent_chunk_size": True}, "parent_chunk_size must be a positive"),
+            ({"parent_chunk_size": 1.5}, "parent_chunk_size must be a positive"),
+            (
+                {"chunker": "parent_child", "chunk_size": 500,
+                 "parent_chunk_size": 500},
+                "parent_chunk_size must be greater",
+            ),
+            (
+                {"parent_candidate_multiplier": 0},
+                "parent_candidate_multiplier must be a positive",
+            ),
+            (
+                {"parent_candidate_multiplier": True},
+                "parent_candidate_multiplier must be a positive",
+            ),
+            (
+                {"parent_candidate_multiplier": 1.5},
+                "parent_candidate_multiplier must be a positive",
+            ),
         ],
     )
     def test_validation(self, values: dict[str, Any], message: str) -> None:
@@ -270,6 +295,8 @@ class TestFromSettings:
             multi_query_candidate_multiplier=3,
             multi_query_cache_size=64,
             query_rewrites={"faq": ["help"]},
+            parent_chunk_size=3000,
+            parent_candidate_multiplier=4,
         )
 
         config = IngestionConfig.from_settings(settings)
@@ -298,6 +325,8 @@ class TestFromSettings:
         assert config.multi_query_candidate_multiplier == 3
         assert config.multi_query_cache_size == 64
         assert config.query_rewrites == {"faq": ["help"]}
+        assert config.parent_chunk_size == 3000
+        assert config.parent_candidate_multiplier == 4
 
     def test_unmapped_strategy_is_passed_through(self) -> None:
         config = IngestionConfig.from_settings(
@@ -314,11 +343,18 @@ class TestFromSettings:
         assert config.expansion_map == {}
         assert config.enable_multi_query is False
         assert config.query_rewrites == {}
+        assert config.parent_chunk_size == 2000
+        assert config.parent_candidate_multiplier == 2
 
     def test_default_uses_application_settings(self) -> None:
         config = IngestionConfig.from_settings()
         assert config.retrieval_top_k >= 1
-        assert config.chunker in {"fixed", "sentence", "semantic"}
+        assert config.chunker in {
+            "fixed",
+            "sentence",
+            "semantic",
+            "parent_child",
+        }
 
 
 class TestLayeredLoading:
@@ -370,6 +406,8 @@ class TestLayeredLoading:
         assert config.multi_query_candidate_multiplier == 2
         assert config.multi_query_cache_size == 256
         assert config.query_rewrites == {}
+        assert config.parent_chunk_size == 2000
+        assert config.parent_candidate_multiplier == 2
 
     def test_sample_config_carries_generation_section(self) -> None:
         config = load_config(Path("config/ingestion.yaml"))
@@ -790,6 +828,132 @@ class TestMultiQueryFactory:
                 collection=FakeCollection(),
                 enable_multi_query=value,
             )
+
+
+class TestParentChildFactory:
+    def test_parent_child_config_wraps_dense_retriever(self) -> None:
+        config = IngestionConfig(
+            chunker="parent_child",
+            chunk_size=100,
+            parent_chunk_size=500,
+            retrieval_top_k=2,
+            parent_candidate_multiplier=3,
+        )
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+        )
+
+        assert isinstance(retriever, ParentExpandingRetriever)
+        assert isinstance(retriever.base_retriever, ChromaRetriever)
+        assert retriever.candidate_multiplier == 3
+        assert retriever.default_top_k == 2
+
+    def test_non_parent_chunking_is_not_wrapped(self) -> None:
+        retriever = create_retriever(
+            IngestionConfig(chunker="fixed"),
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+        )
+
+        assert isinstance(retriever, ChromaRetriever)
+        assert not isinstance(retriever, ParentExpandingRetriever)
+
+    def test_parent_expansion_uses_stored_parent_metadata(self) -> None:
+        collection = FakeCollection(
+            response={
+                "ids": [["a:0", "a:1", "b:0"]],
+                "distances": [[0.1, 0.2, 0.3]],
+                "metadatas": [
+                    [
+                        {
+                            "source": "a.md",
+                            "page": 1,
+                            "chunk_index": 0,
+                            "parent_id": "p1",
+                            "parent_text": "Parent A",
+                        },
+                        {
+                            "source": "a.md",
+                            "page": 1,
+                            "chunk_index": 1,
+                            "parent_id": "p1",
+                            "parent_text": "Parent A",
+                        },
+                        {
+                            "source": "b.md",
+                            "page": 2,
+                            "chunk_index": 0,
+                            "parent_id": "p2",
+                            "parent_text": "Parent B",
+                        },
+                    ]
+                ],
+                "documents": [["child a0", "child a1", "child b0"]],
+            }
+        )
+        config = IngestionConfig(
+            chunker="parent_child",
+            chunk_size=100,
+            parent_chunk_size=500,
+            retrieval_top_k=2,
+            parent_candidate_multiplier=2,
+        )
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=collection,
+        )
+        results = retriever.retrieve("query")
+
+        assert [result.text for result in results] == [
+            "Parent A",
+            "Parent B",
+        ]
+        assert [result.chunk_id for result in results] == ["a:0", "b:0"]
+        assert collection.calls[0]["n_results"] == 4
+
+    def test_parent_child_composes_after_reranking(self) -> None:
+        config = IngestionConfig(
+            chunker="parent_child",
+            chunk_size=100,
+            parent_chunk_size=500,
+            enable_reranking=True,
+        )
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            reranker=FakeReranker(),
+        )
+
+        assert isinstance(retriever, ParentExpandingRetriever)
+        assert isinstance(retriever.base_retriever, RerankingRetriever)
+        assert isinstance(
+            retriever.base_retriever.base_retriever, ChromaRetriever
+        )
+
+    def test_parent_child_composes_after_multi_query(self) -> None:
+        config = IngestionConfig(
+            chunker="parent_child",
+            chunk_size=100,
+            parent_chunk_size=500,
+            enable_multi_query=True,
+        )
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            rewriter=FakeQueryRewriter(),
+        )
+
+        assert isinstance(retriever, ParentExpandingRetriever)
+        assert isinstance(retriever.base_retriever, MultiQueryRetriever)
 
 
 class TestConfiguredChromaDefaults:

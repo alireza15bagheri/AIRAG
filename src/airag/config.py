@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     chunk_size: int = 500
     chunk_overlap: int = 50
     chunk_strategy: str = "sentence_aware"
+    # Parent-child chunking (step 10.4); parent_chunk_size must exceed
+    # chunk_size when chunk_strategy is parent_child.
+    parent_chunk_size: int = 2000
+    parent_candidate_multiplier: int = 2
 
     # Embeddings
     embedding_model: str = "all-MiniLM-L6-v2"

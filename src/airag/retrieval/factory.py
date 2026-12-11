@@ -1,5 +1,5 @@
 """
-Configured retriever construction (steps 6.5, 10.1, 10.2 and 10.3).
+Configured retriever construction (steps 6.5, 10.1, 10.2, 10.3 and 10.4).
 
 ``IngestionConfig`` is the single source for ingestion and retrieval settings.
 ``create_preprocessor`` and ``create_retriever`` turn those settings into the
@@ -11,8 +11,10 @@ reranker.
 ``retrieval_strategy: hybrid`` composes it with a Chroma-backed BM25 retriever
 and weighted score fusion; enabling ``enable_multi_query`` wraps the base
 retriever in a cached rule-based multi-query retriever; enabling
-``enable_reranking`` then reranks the fused candidates. All three features stay
-opt-in until 10.5 measures quality on a real corpus.
+``enable_reranking`` then reranks the fused candidates. When the configured
+``chunker`` is ``parent_child``, the final child-level hits are expanded to
+their parent text. All advanced features stay opt-in until 10.5 measures
+quality on a real corpus.
 """
 
 from __future__ import annotations
@@ -24,6 +26,10 @@ from src.airag.retrieval.base import Retriever
 from src.airag.retrieval.bm25 import ChromaBM25Retriever
 from src.airag.retrieval.chroma import ChromaRetriever
 from src.airag.retrieval.hybrid import HybridRetriever
+from src.airag.retrieval.parent_child import (
+    DEFAULT_PARENT_CANDIDATE_MULTIPLIER,
+    ParentExpandingRetriever,
+)
 from src.airag.retrieval.preprocessing import QueryPreprocessor
 from src.airag.retrieval.reranking import (
     DEFAULT_RERANKER_BATCH_SIZE,
@@ -97,7 +103,9 @@ def create_retriever(
         A retriever whose default ``top_k`` and ``score_threshold`` come from
         config and can be overridden per ``retrieve`` call. Reranked results
         expose cross-encoder probabilities as scores; the factory does not
-        reuse the dense cosine threshold for the rerank stage.
+        reuse the dense cosine threshold for the rerank stage. Parent-child
+        configurations get a final wrapper that replaces child text with the
+        surrounding parent while preserving child-level scores.
     """
     if embedder is None:
         from src.airag.ingestion.embedding import EmbeddingService
@@ -182,27 +190,37 @@ def create_retriever(
     )
     if not isinstance(resolved_reranking, bool):
         raise ValidationError("enable_reranking must be a boolean")
-    if not resolved_reranking:
-        return base
+    if resolved_reranking:
+        resolved_reranker = reranker or CrossEncoderReranker(
+            model_name=getattr(
+                config, "reranker_model", DEFAULT_RERANKER_MODEL
+            ),
+            batch_size=getattr(
+                config, "reranker_batch_size", DEFAULT_RERANKER_BATCH_SIZE
+            ),
+        )
+        base = RerankingRetriever(
+            base,
+            resolved_reranker,
+            candidate_multiplier=getattr(
+                config,
+                "reranker_candidate_multiplier",
+                DEFAULT_RERANKER_CANDIDATE_MULTIPLIER,
+            ),
+            default_top_k=getattr(config, "retrieval_top_k", 5),
+        )
 
-    resolved_reranker = reranker or CrossEncoderReranker(
-        model_name=getattr(
-            config, "reranker_model", DEFAULT_RERANKER_MODEL
-        ),
-        batch_size=getattr(
-            config, "reranker_batch_size", DEFAULT_RERANKER_BATCH_SIZE
-        ),
-    )
-    return RerankingRetriever(
-        base,
-        resolved_reranker,
-        candidate_multiplier=getattr(
-            config,
-            "reranker_candidate_multiplier",
-            DEFAULT_RERANKER_CANDIDATE_MULTIPLIER,
-        ),
-        default_top_k=getattr(config, "retrieval_top_k", 5),
-    )
+    if getattr(config, "chunker", "fixed") == "parent_child":
+        base = ParentExpandingRetriever(
+            base,
+            candidate_multiplier=getattr(
+                config,
+                "parent_candidate_multiplier",
+                DEFAULT_PARENT_CANDIDATE_MULTIPLIER,
+            ),
+            default_top_k=getattr(config, "retrieval_top_k", 5),
+        )
+    return base
 
 
 __all__ = ["create_preprocessor", "create_retriever"]

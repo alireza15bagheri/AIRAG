@@ -176,6 +176,7 @@ class TestPackageExports:
             "CrossEncoderReranker",
             "HybridRetriever",
             "MultiQueryRetriever",
+            "ParentExpandingRetriever",
             "QueryCacheInfo",
             "QueryPreprocessor",
             "QueryRewriteCache",

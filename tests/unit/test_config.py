@@ -25,6 +25,8 @@ class TestIngestionConfig:
         assert config.chunk_size == 500
         assert config.overlap == 50
         assert config.length_unit == "char"
+        assert config.parent_chunk_size == 2000
+        assert config.parent_candidate_multiplier == 2
         assert config.embedding_model == "all-MiniLM-L6-v2"
         assert config.embedding_batch_size == 32
         assert config.cache_size == 1024
@@ -45,6 +47,21 @@ class TestIngestionConfig:
             ({"overlap": -1}, "overlap must be non-negative"),
             ({"chunk_size": 10, "overlap": 10}, "smaller than chunk_size"),
             ({"length_unit": "word"}, "length_unit must be"),
+            ({"parent_chunk_size": 0}, "parent_chunk_size must be a positive"),
+            ({"parent_chunk_size": True}, "parent_chunk_size must be a positive"),
+            (
+                {"chunker": "parent_child", "chunk_size": 2000,
+                 "parent_chunk_size": 2000},
+                "parent_chunk_size must be greater",
+            ),
+            (
+                {"parent_candidate_multiplier": 0},
+                "parent_candidate_multiplier must be a positive",
+            ),
+            (
+                {"parent_candidate_multiplier": True},
+                "parent_candidate_multiplier must be a positive",
+            ),
             ({"embedding_batch_size": 0}, "embedding_batch_size must be greater"),
             ({"cache_size": -1}, "cache_size must be non-negative"),
             ({"loader_options": []}, "loader_options must be a mapping"),
@@ -64,7 +81,8 @@ class TestLoadConfig:
         path = tmp_path / "ingestion.yaml"
         path.write_text(
             "chunker: semantic\nchunk_size: 120\noverlap: 12\n"
-            "length_unit: token\nrecursive: false\n"
+            "length_unit: token\nparent_chunk_size: 900\n"
+            "parent_candidate_multiplier: 3\nrecursive: false\n"
             "loader_options:\n  password: secret\n",
             encoding="utf-8",
         )
@@ -75,6 +93,8 @@ class TestLoadConfig:
         assert config.chunk_size == 120
         assert config.overlap == 12
         assert config.length_unit == "token"
+        assert config.parent_chunk_size == 900
+        assert config.parent_candidate_multiplier == 3
         assert config.recursive is False
         assert config.loader_options == {"password": "secret"}
 
@@ -177,7 +197,8 @@ class TestCreateComponents:
     @pytest.mark.parametrize(
         ("chunker", "expected"),
         [("fixed", "FixedSizeChunker"), ("sentence", "SentenceAwareChunker"),
-         ("semantic", "SemanticChunker")],
+         ("semantic", "SemanticChunker"),
+         ("parent_child", "ParentChildChunker")],
     )
     def test_strategy_selection(self, chunker: str, expected: str) -> None:
         config = IngestionConfig(chunker=chunker, chunk_size=100, overlap=10)
@@ -188,3 +209,15 @@ class TestCreateComponents:
         assert isinstance(pipeline, EmbeddingPipeline)
         assert pipeline.embedder is not None
         assert pipeline.writer is not None
+
+    def test_parent_child_uses_configured_parent_size(self) -> None:
+        config = IngestionConfig(
+            chunker="parent_child",
+            chunk_size=100,
+            overlap=10,
+            parent_chunk_size=400,
+        )
+
+        built_chunker, _ = create_components(config)
+
+        assert built_chunker.parent_chunk_size == 400

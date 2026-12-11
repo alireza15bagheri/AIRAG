@@ -12,6 +12,7 @@ from src.airag.retrieval.bm25 import BM25Retriever, ChromaBM25Retriever
 from src.airag.retrieval.chroma import ChromaRetriever
 from src.airag.retrieval.factory import create_preprocessor, create_retriever
 from src.airag.retrieval.hybrid import HybridRetriever
+from src.airag.retrieval.parent_child import ParentExpandingRetriever
 from src.airag.retrieval.preprocessing import QueryPreprocessor
 from src.airag.retrieval.reranking import (
     CrossEncoderReranker,
@@ -60,6 +61,7 @@ __all__ = [
     "CrossEncoderReranker",
     "HybridRetriever",
     "MultiQueryRetriever",
+    "ParentExpandingRetriever",
     "QueryCacheInfo",
     "QueryPreprocessor",
     "QueryRewriteCache",
