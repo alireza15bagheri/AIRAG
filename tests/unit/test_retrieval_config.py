@@ -21,14 +21,17 @@ from src.airag.ingestion.embedding import EmbeddingService
 from src.airag.ingestion.exceptions import ValidationError
 from src.airag.retrieval import (
     BM25Retriever,
+    CachedQueryRewriter,
     ChromaBM25Retriever,
     ChromaRetriever,
     CrossEncoderReranker,
     HybridRetriever,
+    MultiQueryRetriever,
     QueryPreprocessor,
     RerankingRetriever,
     RetrievalResult,
     Retriever,
+    RuleBasedQueryRewriter,
     create_preprocessor,
     create_retriever,
     evaluation,
@@ -84,6 +87,18 @@ class FakeClient:
         return self.collection
 
 
+class FakeQueryRewriter:
+    def __init__(self, suffix: str = " expanded") -> None:
+        self.suffix = suffix
+        self.calls: list[tuple[str, int]] = []
+
+    def rewrite(
+        self, query: str, max_variants: int = 3
+    ) -> list[str]:
+        self.calls.append((query, max_variants))
+        return [query, f"{query}{self.suffix}"][:max_variants]
+
+
 class FakeReranker:
     def __init__(self, *, reverse: bool = False) -> None:
         self.reverse = reverse
@@ -122,6 +137,11 @@ class TestRetrievalFields:
         assert config.reranker_model == "cross-encoder/ms-marco-MiniLM-L-6-v2"
         assert config.reranker_candidate_multiplier == 3
         assert config.reranker_batch_size == 32
+        assert config.enable_multi_query is False
+        assert config.multi_query_max_variants == 3
+        assert config.multi_query_candidate_multiplier == 2
+        assert config.multi_query_cache_size == 256
+        assert config.query_rewrites == {}
         assert config.generation == {}
 
     def test_generation_section_round_trips(self) -> None:
@@ -156,6 +176,11 @@ class TestRetrievalFields:
             reranker_model="fake-cross-encoder",
             reranker_candidate_multiplier=4,
             reranker_batch_size=8,
+            enable_multi_query=True,
+            multi_query_max_variants=4,
+            multi_query_candidate_multiplier=3,
+            multi_query_cache_size=32,
+            query_rewrites={"faq": ["help", "questions"]},
         )
 
         rebuilt = IngestionConfig(**config.to_dict())
@@ -194,6 +219,23 @@ class TestRetrievalFields:
             ({"reranker_batch_size": 0}, "positive integer"),
             ({"reranker_batch_size": True}, "positive integer"),
             ({"reranker_batch_size": 1.5}, "positive integer"),
+            ({"enable_multi_query": "yes"}, "enable_multi_query"),
+            ({"multi_query_max_variants": 0}, "positive integer"),
+            ({"multi_query_max_variants": True}, "positive integer"),
+            ({"multi_query_max_variants": 1.5}, "positive integer"),
+            ({"multi_query_candidate_multiplier": 0}, "positive integer"),
+            ({"multi_query_candidate_multiplier": True}, "positive integer"),
+            ({"multi_query_candidate_multiplier": 1.5}, "positive integer"),
+            ({"multi_query_cache_size": -1}, "non-negative integer"),
+            ({"multi_query_cache_size": True}, "non-negative integer"),
+            ({"multi_query_cache_size": 1.5}, "non-negative integer"),
+            ({"query_rewrites": []}, "query_rewrites must be a mapping"),
+            ({"query_rewrites": {"": ["x"]}}, "query_rewrites keys"),
+            ({"query_rewrites": {1: ["x"]}}, "query_rewrites keys"),
+            ({"query_rewrites": {"faq": "help"}}, "query_rewrites values"),
+            ({"query_rewrites": {"faq": []}}, "query_rewrites values"),
+            ({"query_rewrites": {"faq": [""]}}, "query_rewrites values"),
+            ({"query_rewrites": {"faq": [1]}}, "query_rewrites values"),
         ],
     )
     def test_validation(self, values: dict[str, Any], message: str) -> None:
@@ -223,6 +265,11 @@ class TestFromSettings:
             reranker_model="env-cross-encoder",
             reranker_candidate_multiplier=5,
             reranker_batch_size=16,
+            enable_multi_query=True,
+            multi_query_max_variants=4,
+            multi_query_candidate_multiplier=3,
+            multi_query_cache_size=64,
+            query_rewrites={"faq": ["help"]},
         )
 
         config = IngestionConfig.from_settings(settings)
@@ -246,6 +293,11 @@ class TestFromSettings:
         assert config.reranker_model == "env-cross-encoder"
         assert config.reranker_candidate_multiplier == 5
         assert config.reranker_batch_size == 16
+        assert config.enable_multi_query is True
+        assert config.multi_query_max_variants == 4
+        assert config.multi_query_candidate_multiplier == 3
+        assert config.multi_query_cache_size == 64
+        assert config.query_rewrites == {"faq": ["help"]}
 
     def test_unmapped_strategy_is_passed_through(self) -> None:
         config = IngestionConfig.from_settings(
@@ -260,6 +312,8 @@ class TestFromSettings:
         assert config.retrieval_top_k == 5
         assert config.max_query_tokens is None
         assert config.expansion_map == {}
+        assert config.enable_multi_query is False
+        assert config.query_rewrites == {}
 
     def test_default_uses_application_settings(self) -> None:
         config = IngestionConfig.from_settings()
@@ -311,6 +365,11 @@ class TestLayeredLoading:
         assert config.reranker_model == "cross-encoder/ms-marco-MiniLM-L-6-v2"
         assert config.reranker_candidate_multiplier == 3
         assert config.reranker_batch_size == 32
+        assert config.enable_multi_query is False
+        assert config.multi_query_max_variants == 3
+        assert config.multi_query_candidate_multiplier == 2
+        assert config.multi_query_cache_size == 256
+        assert config.query_rewrites == {}
 
     def test_sample_config_carries_generation_section(self) -> None:
         config = load_config(Path("config/ingestion.yaml"))
@@ -582,6 +641,154 @@ class TestRerankingFactory:
                 embedder=FakeEmbedder(),
                 collection=FakeCollection(),
                 enable_reranking=value,
+            )
+
+
+class TestMultiQueryFactory:
+    def test_multi_query_is_disabled_by_default(self) -> None:
+        retriever = create_retriever(
+            IngestionConfig(),
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+        )
+
+        assert isinstance(retriever, ChromaRetriever)
+        assert not isinstance(retriever, MultiQueryRetriever)
+
+    def test_config_enables_cached_rule_based_rewriter(self) -> None:
+        config = IngestionConfig(
+            retrieval_top_k=2,
+            enable_multi_query=True,
+            multi_query_max_variants=4,
+            multi_query_candidate_multiplier=2,
+            multi_query_cache_size=8,
+            query_rewrites={"faq": ["help", "questions"]},
+        )
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+        )
+
+        assert isinstance(retriever, MultiQueryRetriever)
+        assert isinstance(retriever.base_retriever, ChromaRetriever)
+        assert isinstance(retriever.rewriter, CachedQueryRewriter)
+        assert isinstance(
+            retriever.rewriter.rewriter, RuleBasedQueryRewriter
+        )
+        assert retriever.rewriter.rewriter.rewrite_map == {
+            "faq": ("help", "questions")
+        }
+        assert retriever.max_variants == 4
+        assert retriever.candidate_multiplier == 2
+        assert retriever.default_top_k == 2
+        assert retriever.rewriter.cache.maxsize == 8
+
+    def test_injected_rewriter_is_used(self) -> None:
+        rewriter = FakeQueryRewriter()
+        config = IngestionConfig(enable_multi_query=True)
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            rewriter=rewriter,
+        )
+
+        assert isinstance(retriever, MultiQueryRetriever)
+        assert retriever.rewriter is rewriter
+
+    def test_override_enables_multi_query(self) -> None:
+        retriever = create_retriever(
+            IngestionConfig(),
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            rewriter=FakeQueryRewriter(),
+            enable_multi_query=True,
+        )
+
+        assert isinstance(retriever, MultiQueryRetriever)
+
+    def test_override_disables_configured_multi_query(self) -> None:
+        retriever = create_retriever(
+            IngestionConfig(enable_multi_query=True),
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            enable_multi_query=False,
+        )
+
+        assert isinstance(retriever, ChromaRetriever)
+        assert not isinstance(retriever, MultiQueryRetriever)
+
+    def test_hybrid_strategy_can_be_multi_query(self) -> None:
+        config = IngestionConfig(
+            retrieval_strategy="hybrid",
+            enable_multi_query=True,
+        )
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            rewriter=FakeQueryRewriter(),
+        )
+
+        assert isinstance(retriever, MultiQueryRetriever)
+        assert isinstance(retriever.base_retriever, HybridRetriever)
+
+    def test_reranking_wraps_multi_query(self) -> None:
+        reranker = FakeReranker()
+        config = IngestionConfig(
+            enable_multi_query=True,
+            enable_reranking=True,
+        )
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=FakeCollection(),
+            rewriter=FakeQueryRewriter(),
+            reranker=reranker,
+        )
+
+        assert isinstance(retriever, RerankingRetriever)
+        assert isinstance(retriever.base_retriever, MultiQueryRetriever)
+        assert isinstance(
+            retriever.base_retriever.base_retriever, ChromaRetriever
+        )
+        assert retriever.reranker is reranker
+
+    def test_multi_query_retrieval_uses_rewritten_variants(self) -> None:
+        rewriter = FakeQueryRewriter()
+        config = IngestionConfig(
+            retrieval_top_k=2,
+            enable_multi_query=True,
+        )
+        collection = FakeCollection()
+
+        retriever = create_retriever(
+            config,
+            embedder=FakeEmbedder(),
+            collection=collection,
+            rewriter=rewriter,
+        )
+        results = retriever.retrieve("alpha")
+
+        assert [result.chunk_id for result in results] == ["a:0", "b:0"]
+        assert rewriter.calls == [("alpha", 3)]
+        assert [call["n_results"] for call in collection.calls] == [4, 4]
+
+    @pytest.mark.parametrize("value", ["yes", 1])
+    def test_invalid_multi_query_override_is_rejected(
+        self, value: Any
+    ) -> None:
+        with pytest.raises(ValidationError, match="enable_multi_query"):
+            create_retriever(
+                IngestionConfig(),
+                embedder=FakeEmbedder(),
+                collection=FakeCollection(),
+                enable_multi_query=value,
             )
 
 

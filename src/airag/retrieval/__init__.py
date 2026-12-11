@@ -18,6 +18,14 @@ from src.airag.retrieval.reranking import (
     Reranker,
     RerankingRetriever,
 )
+from src.airag.retrieval.rewriting import (
+    CachedQueryRewriter,
+    MultiQueryRetriever,
+    QueryCacheInfo,
+    QueryRewriteCache,
+    QueryRewriter,
+    RuleBasedQueryRewriter,
+)
 
 _EVALUATION_NAMES = frozenset(
     {
@@ -46,13 +54,19 @@ def __getattr__(name: str):
 
 __all__ = [
     "BM25Retriever",
+    "CachedQueryRewriter",
     "ChromaBM25Retriever",
     "ChromaRetriever",
     "CrossEncoderReranker",
     "HybridRetriever",
+    "MultiQueryRetriever",
+    "QueryCacheInfo",
     "QueryPreprocessor",
+    "QueryRewriteCache",
+    "QueryRewriter",
     "Reranker",
     "RerankingRetriever",
+    "RuleBasedQueryRewriter",
     "create_preprocessor",
     "create_retriever",
     "DEFAULT_K",

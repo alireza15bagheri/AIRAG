@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     reranker_candidate_multiplier: int = 3
     reranker_batch_size: int = 32
+    # Multi-query expansion (step 10.3); disabled by default.
+    enable_multi_query: bool = False
+    multi_query_max_variants: int = 3
+    multi_query_candidate_multiplier: int = 2
+    multi_query_cache_size: int = 256
+    query_rewrites: dict[str, list[str]] = {}
 
     # LLM (Ollama) - bridged by OllamaConfig.from_settings() (step 7.1)
     ollama_base_url: str = "http://localhost:11434"

@@ -1,16 +1,18 @@
 """
-Configured retriever construction (steps 6.5, 10.1 and 10.2).
+Configured retriever construction (steps 6.5, 10.1, 10.2 and 10.3).
 
 ``IngestionConfig`` is the single source for ingestion and retrieval settings.
 ``create_preprocessor`` and ``create_retriever`` turn those settings into the
 objects used at query time, while still allowing tests/API callers to inject an
-embedder, collection, client, preprocessor, sparse retriever or reranker.
+embedder, collection, client, preprocessor, sparse retriever, rewriter or
+reranker.
 
 ``create_retriever`` returns the dense ``ChromaRetriever`` by default. Setting
 ``retrieval_strategy: hybrid`` composes it with a Chroma-backed BM25 retriever
-and weighted score fusion; enabling ``enable_reranking`` wraps either strategy
-in a cross-encoder reranking retriever. Both features stay opt-in until 10.5
-measures quality on a real corpus.
+and weighted score fusion; enabling ``enable_multi_query`` wraps the base
+retriever in a cached rule-based multi-query retriever; enabling
+``enable_reranking`` then reranks the fused candidates. All three features stay
+opt-in until 10.5 measures quality on a real corpus.
 """
 
 from __future__ import annotations
@@ -30,6 +32,15 @@ from src.airag.retrieval.reranking import (
     CrossEncoderReranker,
     Reranker,
     RerankingRetriever,
+)
+from src.airag.retrieval.rewriting import (
+    DEFAULT_MAX_VARIANTS,
+    DEFAULT_MULTI_QUERY_CACHE_SIZE,
+    DEFAULT_MULTI_QUERY_CANDIDATE_MULTIPLIER,
+    CachedQueryRewriter,
+    MultiQueryRetriever,
+    QueryRewriter,
+    RuleBasedQueryRewriter,
 )
 
 VALID_RETRIEVAL_STRATEGIES = ("dense", "hybrid")
@@ -52,10 +63,12 @@ def create_retriever(
     preprocessor: QueryPreprocessor | None = None,
     strategy: str | None = None,
     sparse_retriever: Retriever | None = None,
+    rewriter: QueryRewriter | None = None,
+    enable_multi_query: bool | None = None,
     reranker: Reranker | None = None,
     enable_reranking: bool | None = None,
 ) -> Retriever:
-    """Build a dense, hybrid and/or reranking retriever from settings.
+    """Build a dense, hybrid, multi-query and/or reranking retriever.
 
     Args:
         config: Settings object, normally ``IngestionConfig``.
@@ -69,6 +82,12 @@ def create_retriever(
             ``config.retrieval_strategy`` (default ``dense``).
         sparse_retriever: Optional BM25 retriever for hybrid mode
             (tests/injection); defaults to a Chroma-backed BM25 retriever.
+        rewriter: Optional query rewriter used as-is when multi-query is
+            enabled (tests/injection); defaults to a cached rule-based
+            rewriter. Wrap injected implementations in ``CachedQueryRewriter``
+            when caching is desired.
+        enable_multi_query: Optional feature-flag override; otherwise read from
+            ``config.enable_multi_query`` (default ``False``).
         reranker: Optional reranker used when reranking is enabled
             (tests/injection); defaults to a lazy ``CrossEncoderReranker``.
         enable_reranking: Optional feature-flag override; otherwise read from
@@ -122,6 +141,38 @@ def create_retriever(
             ),
             default_top_k=getattr(config, "retrieval_top_k", 5),
             default_score_threshold=getattr(config, "score_threshold", None),
+        )
+
+    resolved_multi_query = (
+        getattr(config, "enable_multi_query", False)
+        if enable_multi_query is None
+        else enable_multi_query
+    )
+    if not isinstance(resolved_multi_query, bool):
+        raise ValidationError("enable_multi_query must be a boolean")
+    if resolved_multi_query:
+        resolved_rewriter = rewriter or CachedQueryRewriter(
+            RuleBasedQueryRewriter(
+                getattr(config, "query_rewrites", {}) or {}
+            ),
+            cache_size=getattr(
+                config,
+                "multi_query_cache_size",
+                DEFAULT_MULTI_QUERY_CACHE_SIZE,
+            ),
+        )
+        base = MultiQueryRetriever(
+            base,
+            resolved_rewriter,
+            max_variants=getattr(
+                config, "multi_query_max_variants", DEFAULT_MAX_VARIANTS
+            ),
+            candidate_multiplier=getattr(
+                config,
+                "multi_query_candidate_multiplier",
+                DEFAULT_MULTI_QUERY_CANDIDATE_MULTIPLIER,
+            ),
+            default_top_k=getattr(config, "retrieval_top_k", 5),
         )
 
     resolved_reranking = (

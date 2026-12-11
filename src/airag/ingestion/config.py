@@ -52,6 +52,11 @@ class IngestionConfig:
         reranker_model: Cross-encoder model name used for reranking.
         reranker_candidate_multiplier: Rerank candidate depth relative to ``top_k``.
         reranker_batch_size: Query/chunk pairs per cross-encoder batch.
+        enable_multi_query: Whether to retrieve and fuse query variants (10.3).
+        multi_query_max_variants: Variants per query, including the original.
+        multi_query_candidate_multiplier: Per-variant depth relative to ``top_k``.
+        multi_query_cache_size: Rewrite LRU cache size; 0 disables caching.
+        query_rewrites: Phrase alternatives used by the rule-based rewriter.
         generation: Nested LLM settings (step 7.1). Kept as a plain mapping so
             one YAML file can carry both pipeline and generation settings;
             ``OllamaConfig.from_mapping`` validates it.
@@ -81,6 +86,11 @@ class IngestionConfig:
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     reranker_candidate_multiplier: int = 3
     reranker_batch_size: int = 32
+    enable_multi_query: bool = False
+    multi_query_max_variants: int = 3
+    multi_query_candidate_multiplier: int = 2
+    multi_query_cache_size: int = 256
+    query_rewrites: dict[str, list[str]] = field(default_factory=dict)
     generation: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -186,6 +196,53 @@ class IngestionConfig:
                 or value <= 0
             ):
                 raise ValidationError(f"{name} must be a positive integer")
+        if not isinstance(self.enable_multi_query, bool):
+            raise ValidationError("enable_multi_query must be a boolean")
+        for name, value in (
+            ("multi_query_max_variants", self.multi_query_max_variants),
+            (
+                "multi_query_candidate_multiplier",
+                self.multi_query_candidate_multiplier,
+            ),
+        ):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or value <= 0
+            ):
+                raise ValidationError(f"{name} must be a positive integer")
+        if (
+            isinstance(self.multi_query_cache_size, bool)
+            or not isinstance(self.multi_query_cache_size, int)
+            or self.multi_query_cache_size < 0
+        ):
+            raise ValidationError(
+                "multi_query_cache_size must be a non-negative integer"
+            )
+        if not isinstance(self.query_rewrites, dict):
+            raise ValidationError("query_rewrites must be a mapping")
+        for source, targets in self.query_rewrites.items():
+            if not isinstance(source, str) or not source.strip():
+                raise ValidationError(
+                    "query_rewrites keys must be non-empty strings"
+                )
+            if isinstance(targets, (str, bytes)) or not isinstance(
+                targets, (list, tuple)
+            ):
+                raise ValidationError(
+                    "query_rewrites values must be lists of strings"
+                )
+            if not targets:
+                raise ValidationError(
+                    "query_rewrites values must not be empty"
+                )
+            if any(
+                not isinstance(target, str) or not target.strip()
+                for target in targets
+            ):
+                raise ValidationError(
+                    "query_rewrites values must be non-empty strings"
+                )
         if not isinstance(self.generation, dict):
             raise ValidationError("generation must be a mapping")
         if any(not isinstance(key, str) for key in self.generation):
@@ -241,6 +298,17 @@ class IngestionConfig:
                 settings, "reranker_candidate_multiplier", 3
             ),
             reranker_batch_size=getattr(settings, "reranker_batch_size", 32),
+            enable_multi_query=getattr(settings, "enable_multi_query", False),
+            multi_query_max_variants=getattr(
+                settings, "multi_query_max_variants", 3
+            ),
+            multi_query_candidate_multiplier=getattr(
+                settings, "multi_query_candidate_multiplier", 2
+            ),
+            multi_query_cache_size=getattr(
+                settings, "multi_query_cache_size", 256
+            ),
+            query_rewrites=dict(getattr(settings, "query_rewrites", {}) or {}),
         )
 
     def to_dict(self) -> dict[str, Any]:
