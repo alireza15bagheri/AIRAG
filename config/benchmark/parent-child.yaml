@@ -1,0 +1,4 @@
+# Stage F benchmark: parent-child retrieval (step 10.4). Only meaningful when
+# the evaluated collection was ingested with chunker: parent_child, so child
+# chunks carry parent_text/parent_id metadata.
+chunker: parent_child

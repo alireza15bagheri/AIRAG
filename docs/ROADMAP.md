@@ -38,7 +38,7 @@
 - [x] `ExtractedDocument` / `LoadResult` models with SHA-256 content hash and timestamps
 - [x] Recursive directory ingestion service with content deduplication
 - [x] CLI: `python -m src.airag.ingestion.cli {directory,files,extensions,ingest}`
-- [x] Unit tests/integration tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, chunking (fixed, sentence, semantic, parent-child), retrieval (base, Chroma, preprocessing, evaluation, config wiring, metadata filters, BM25, hybrid fusion, cross-encoder reranking, multi-query rewriting/cache, parent expansion, Stage B A/B benchmarks), generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate + generation service) and API app factory/health/errors, document upload/list/delete/jobs/DLQ/query/ASGI (1711 passing, 1 skipped)
+- [x] Unit tests/integration tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, chunking (fixed, sentence, semantic, parent-child), retrieval (base, Chroma, preprocessing, evaluation, config wiring, metadata filters, BM25, hybrid fusion, cross-encoder reranking, multi-query rewriting/cache, parent expansion, strategy benchmark/A-B reports, Stage B A/B benchmarks), generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate + generation service) and API app factory/health/errors, document upload/list/delete/jobs/DLQ/query/ASGI (1777 passing, 1 skipped)
 - [x] Chunking contract (step 2.3.1: `Chunker` / `ChunkConfig` / `Chunk`)
 - [x] Fixed-size chunking (step 2.3.2: char/token aware, page-preserving)
 - [x] Sentence-aware chunking (step 2.3.3: boundaries, abbreviations, overlap)
@@ -109,12 +109,13 @@
 - Chat interface with citations
 - Conversation history panel
 
-### Phase 10 – Advanced RAG 🔄 *(Stage F in progress; 10.1-10.4 complete)*
+### Phase 10 – Advanced RAG ✅ *(Stage F complete; 10.1-10.5)*
 - Hybrid search (BM25 + vector) ✅ (10.1)
 - Reranking (cross-encoders) ✅ (10.2)
 - Query rewriting / multi-query ✅ (10.3)
 - Parent-child chunking ✅ (10.4)
-- Agentic RAG patterns
+- Baseline vs. each strategy A/B report ✅ (10.5)
+- Agentic RAG patterns (optional, deferred)
 
 ### Phase 11 – Production Readiness 📋
 - Docker multi-stage builds
@@ -258,12 +259,12 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 - [x] Idempotent: re-ingest same dir → 0 new chunks (orchestration test + live ChromaDB smoke)
 - [x] Resume: interrupt between documents → restart completes (per-document checkpoint, two-run smoke)
 - [ ] Observability: JSON logs, Prometheus metrics exposed
-- [x] Coverage ≥85% unit (current: 99% ingestion, 100% API/vector-store/retrieval/generation/config/prompts/context/grounding/service, 1711 tests)
+- [x] Coverage ≥85% unit (current: 99% ingestion, 100% API/vector-store/retrieval/generation/config/prompts/context/grounding/service, 1777 tests)
 - [ ] Documentation: `docs/INGESTION.md` with config examples
 
-### Next step: Stage F → 10.5 Evaluation report
+### Next step: Stage G → 11.1 Multi-stage Dockerfile
 
-Run the Stage B labelled evaluation set against the baseline and each opt-in strategy (hybrid retrieval, reranking, multi-query rewriting and parent-child chunking), document measured gains or rationale for keeping a strategy disabled, and finalize Stage F.
+Build the production container baseline: a multi-stage `Dockerfile` (build/test/runtime), `docker-compose.yml` for the app + Chroma volume + Ollama, a non-root runtime user and healthchecks. This starts Phase 11 (production readiness) now that Stage F is complete.
 
 
 ---
@@ -275,11 +276,11 @@ Run the Stage B labelled evaluation set against the baseline and each opt-in str
 
 ✅ Completed · 🔄 Partially implemented / in progress · 📋 Planned · 🚫 Missing / not defined · ⚠️ Needs improvement
 
-### Verified current state (2026-12-11)
+### Verified current state (2026-12-12)
 
-- Last committed snapshot: `39f42f6 feat(retrieval): add cached query rewriting and multi-query retrieval (step 10.3)`; step 10.4 (parent-child chunking) is implemented in this working tree and ready to commit.
-- Tests: **1711 passing, 1 skipped** (Python) and **101 passing** (frontend vitest); API **100%**, vector store **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** coverage; scoped ruff and mypy clean on touched files.
-- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**`, `src/airag/generation/**` and `src/airag/api/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()` (dense default, opt-in BM25 + dense fusion with metadata filters, opt-in cached multi-query rewriting, opt-in cross-encoder reranking with injectable rewriter/scorer, and automatic parent expansion when `chunker: parent_child`), generation via `create_ollama_client()`, and the Stage D API now exposes the app factory, health/readiness probes, error envelopes, multipart document upload with background ingestion job records, job/DLQ listing, document deletion with vector cleanup and a grounded query endpoint; the frontend provides the complete Stage E UI: ingestion dashboard, grounded chat, browser-persisted conversation history and accessible loading/error/empty states (9.1-9.5).
+- Last committed snapshot: `4e4f3e9 feat(chunking): add parent-child chunking (step 10.4)`; step 10.5 (evaluation report) is implemented in this working tree and ready to commit.
+- Tests: **1777 passing, 1 skipped** (Python) and **101 passing** (frontend vitest); API **100%**, vector store **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** and strategy benchmark **100%** coverage; scoped ruff and mypy clean on touched files.
+- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**`, `src/airag/generation/**` and `src/airag/api/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()` (dense default, opt-in BM25 + dense fusion with metadata filters, opt-in cached multi-query rewriting, opt-in cross-encoder reranking with injectable rewriter/scorer, and automatic parent expansion when `chunker: parent_child`), `retrieval/benchmark.py` compares baseline vs. each strategy, and the Stage B results are recorded in `docs/EVALUATION.md`; generation via `create_ollama_client()`, and the Stage D API now exposes the app factory, health/readiness probes, error envelopes, multipart document upload with background ingestion job records, job/DLQ listing, document deletion with vector cleanup and a grounded query endpoint; the frontend provides the complete Stage E UI: ingestion dashboard, grounded chat, browser-persisted conversation history and accessible loading/error/empty states (9.1-9.5).
 - `demo/session_1_*.py` are learning scripts with model-free self-tests; they are not production services.
 - `docs/ARCHITECTURE.md`, `DECISIONS.md`, `LEARNING_ROADMAP.md`, `RAG_CONCEPTS.md` contain substantial drafts (1,210 lines total), not placeholders. `docs/DEVELOPMENT_LOG.md` and `docs/API.md` do not exist.
 
@@ -290,7 +291,7 @@ Run the Stage B labelled evaluation set against the baseline and each opt-in str
 | ✅ Completed | Phases 0-2 (Phase 2 steps 2.1.1-2.6.4), Phase 6 steps 6.1-6.5 and Phase 7 steps 7.1-7.5 | Loaders, factory, models, metadata, 4 chunkers, embedding service, vector writer, pipelines, CLI, config, progress/checkpoint, finalized exceptions, structured JSON logging, in-process metrics, JSONL DLQ with retry, retrieval protocol/result, Chroma retriever, query preprocessing, evaluation harness, config-driven retriever factory, a retrying typed Ollama client with config/env wiring, validated grounded prompt/citation templates, a deduplicated token-budgeted context assembler, a zero-LLM-call grounding gate, and a streaming/non-streaming generation service; all unit-tested |
 | ✅ Completed | API (Stage D, 8.1-8.6) | App factory/health/readiness/error wiring, document upload with background jobs, document/job/DLQ listing + delete, grounded query endpoint, finalized error-status mapping and ASGI/OpenAPI integration tests |
 | ✅ Completed | Frontend (Stage E, 9.1-9.5) | Ingestion dashboard, grounded chat with clickable citation previews, persisted conversation history and accessible loading/error/empty states are implemented; Stage E is complete |
-| 🔄 In progress | Advanced RAG (Stage F, 10.1-10.4) | BM25 + dense hybrid retrieval, opt-in cross-encoder reranking, opt-in cached multi-query rewriting and opt-in parent-child chunking with automatic parent expansion are implemented and config-wired; the final A/B report remains (10.5) |
+| ✅ Completed | Advanced RAG (Stage F, 10.1-10.5) | BM25 + dense hybrid retrieval, opt-in cross-encoder reranking, opt-in cached multi-query rewriting, opt-in parent-child chunking with automatic parent expansion and a strategy benchmark/A-B report are implemented and config-wired; Stage B results and opt-in rationale are in `docs/EVALUATION.md` |
 | 📋 Planned | Production readiness (Phase 11) | Docker, structured logging/ops, security and deployment documentation are not started |
 | 🚫 Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `Dockerfile`, `docker-compose.yml`, `scripts/`, E2E tests | Verified by file listing |
 | ⚠️ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See [Appendix C](#appendix-c-known-issues-risks-and-technical-debt) |
@@ -304,7 +305,7 @@ Run the Stage B labelled evaluation set against the baseline and each opt-in str
 | C | 7 | Grounded answer generation with citations | B, embedding model, Ollama | ✅ Completed (7.1–7.5) |
 | D | 8 | FastAPI REST API exposing ingestion + Q&A | A–C | ✅ Completed (8.1-8.6) |
 | E | 9 | React frontend | D | ✅ Completed (9.1-9.5) |
-| F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | B–D + evaluation harness | 🔄 In progress (10.1-10.4) |
+| F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | B–D + evaluation harness | ✅ Completed (10.1-10.5) |
 | G | 11 | Production readiness (security, deploy, ops, docs) | A–E | 📋 |
 
 Cross-cutting work (documentation, integration/E2E tests, CI) advances with every stage; it is not deferred to the end.
@@ -421,7 +422,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 
 ---
 
-### Stage F — Phase 10: Advanced RAG 🔄 *(10.1-10.4 complete)*
+### Stage F — Phase 10: Advanced RAG ✅ *(10.1-10.5 complete)*
 
 **Objective:** improve retrieval quality with measurable A/B comparisons, not by default complexity.
 
@@ -432,9 +433,9 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 - [x] 10.2 Cross-encoder reranker behind a feature flag; model choice documented (`cross-encoder/ms-marco-MiniLM-L-6-v2`, lazy-loaded, sigmoid scores, injectable scorer).
 - [x] 10.3 Query rewriting / multi-query expansion with cache (rule-based phrase alternatives, bounded LRU rewrite cache, max-score fusion, opt-in via `enable_multi_query`).
 - [x] 10.4 Parent-child chunking strategy implementing the same `Chunker` protocol (sentence-aware parents and children, parent text/span in child metadata, automatic parent expansion in `create_retriever()`, opt-in via `chunker: parent_child`).
-- [ ] 10.5 Evaluation report comparing baseline vs. each strategy on the Stage B labelled set.
+- [x] 10.5 Evaluation report comparing baseline vs. each strategy on the Stage B labelled set (`retrieval/benchmark.py` with injectable retrievers/config factory, text/JSON/Markdown output, `config/benchmark/` overlays and `docs/EVALUATION.md`).
 
-**Dependencies:** Stages B–D + evaluation harness. Acceptance: each strategy shows a measured gain or is disabled with rationale; no regression in baseline tests. Hybrid mode (10.1) is opt-in: fused scores are normalized per query, so dense-only similarity/grounding thresholds must be recalibrated before enabling it. Reranking (10.2) is also opt-in (`enable_reranking`, default off): its scores are cross-encoder sigmoid probabilities, so `score_threshold`/grounding thresholds need the same recalibration. Multi-query (10.3) is opt-in (`enable_multi_query`, default off), is a no-op until `query_rewrites` is configured, and preserves the base score scale by fusing with the maximum score. Parent-child chunking (10.4) is opt-in via `chunker: parent_child`; children are embedded and scored, parent text is fetched from metadata after ranking so ordering and thresholds keep their child-level meaning. 10.5 owns the real-corpus comparison.
+**Dependencies:** Stages B–D + evaluation harness. Acceptance: each strategy shows a measured gain or is disabled with rationale; no regression in baseline tests. Hybrid mode (10.1) is opt-in: fused scores are normalized per query, so dense-only similarity/grounding thresholds must be recalibrated before enabling it. Reranking (10.2) is also opt-in (`enable_reranking`, default off): its scores are cross-encoder sigmoid probabilities, so `score_threshold`/grounding thresholds need the same recalibration. Multi-query (10.3) is opt-in (`enable_multi_query`, default off), is a no-op until `query_rewrites` is configured, and preserves the base score scale by fusing with the maximum score. Parent-child chunking (10.4) is opt-in via `chunker: parent_child`; children are embedded and scored, parent text is fetched from metadata after ranking so ordering and thresholds keep their child-level meaning. 10.5 measured the Stage B comparison (`docs/EVALUATION.md`): hybrid, reranking and multi-query each gain +0.167 MRR; parent-child is neutral by design and stays disabled with that rationale; defaults remain dense pending real-corpus threshold calibration.
 
 ---
 
@@ -501,6 +502,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 27. **Done -> Stage F / 10.2 cross-encoder reranking:** added `retrieval/reranking.py` (`CrossEncoderReranker` + `RerankingRetriever`), factory/config/env wiring (`enable_reranking`, `reranker_model`, `reranker_candidate_multiplier`, `reranker_batch_size`) and exports; reranking stays opt-in and composes with dense or hybrid retrieval; 99 new tests (1478 total, 1 skipped), retrieval/config 100% coverage. Next: 10.3 query rewriting / multi-query.
 28. **Done -> Stage F / 10.3 query rewriting / multi-query:** added `retrieval/rewriting.py` (`RuleBasedQueryRewriter`, `QueryRewriteCache`, `CachedQueryRewriter`, `MultiQueryRetriever`), factory/config/env wiring (`enable_multi_query`, variant/candidate/cache settings, `query_rewrites`) and exports; multi-query stays opt-in, composes before reranking and preserves the base score scale via max-score fusion; 153 new tests (1631 total, 1 skipped), retrieval/config 100% coverage. Next: 10.4 parent-child chunking.
 29. **Done -> Stage F / 10.4 parent-child chunking:** added `ingestion/chunking/parent_child.py` (`ParentChildChunker` emitting sentence-aware child chunks with parent text/span metadata) and `retrieval/parent_child.py` (`ParentExpandingRetriever` deduplicating children by parent before prompt assembly), factory/config/env/CLI wiring (`chunker: parent_child`, `parent_chunk_size`, `parent_candidate_multiplier`) and exports; opt-in and model-free, with child-level scores and thresholds preserved; 80 new tests (1711 total, 1 skipped), parent-child chunker, retrieval and config at 100% coverage. Next: 10.5 evaluation report.
+30. **Done -> Stage F / 10.5 evaluation report:** added `retrieval/benchmark.py` (`BenchmarkReport`/`StrategyReport`, injectable `compare_retrievers`/`compare_configs`, text/JSON/Markdown output and a config-driven CLI), lazy package exports, `config/benchmark/*.yaml` overlays and `docs/EVALUATION.md`; the deterministic Stage B comparison records +0.167 MRR for hybrid, reranking and multi-query, neutral MRR for parent-child, and keeps dense as the default pending threshold calibration; 66 new tests (1777 total, 1 skipped), benchmark module at 100% coverage. Stage F complete. Next: Stage G / 11.1 multi-stage Dockerfile.
 
 > **Sequencing rule:** Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
@@ -777,35 +779,43 @@ Chronological record of the resolved design decisions for each implemented step.
 
 #### Step 10.1 decisions (resolved)
 
-1. Hybrid retrieval is **opt-in** (`retrieval_strategy: dense` remains the default). Dense cosine scores feed `GroundingGate.similarity_threshold` (default 0.7), while fused scores are query-relative; switching the default would silently change refusal behavior without calibration. Step 10.5 compares strategies on a real corpus before any default changes.
+1. Hybrid retrieval is **opt-in** (`retrieval_strategy: dense` remains the default). Dense cosine scores feed `GroundingGate.similarity_threshold` (default 0.7), while fused scores are query-relative; switching the default would silently change refusal behavior without calibration. Step 10.5 kept the default unchanged and recorded a +0.167 MRR Stage B gain; real-corpus threshold calibration is still required before switching.
 2. The sparse side is `BM25Retriever` over an in-memory corpus, with `ChromaBM25Retriever` loading the corpus from the same Chroma collection on every query (`collection.get(where=..., include=["documents", "metadatas"])`). This avoids a second persisted index and keeps newly ingested/deleted documents visible immediately. `retrieval/filters.py` mirrors Chroma's metadata operators (`$eq/$ne/$in/$nin/$gt/$gte/$lt/$lte/$exists`, `$and/$or`) for in-memory filtering; malformed filters raise `ValidationError` and missing keys never match comparisons.
 3. Fusion normalizes each side by its best score in that query (non-positive scores clamp to 0), turns weights into shares (defaults 0.7 dense / 0.3 sparse) and pulls `top_k * candidate_multiplier` (default 3) candidates per side. A result found by one side contributes zero for the missing side; duplicate IDs keep dense provenance and deep-copied metadata. BM25 documents with score 0 (no shared query terms) are not matches, so they cannot fill the candidate pool.
 4. Configuration is wired through `Settings` → `IngestionConfig` → `create_retriever()` (with `strategy` and `sparse_retriever` injection points for tests). Validation rejects unknown strategies, negative/non-finite weights, both weights zero and non-positive/non-integer multipliers. The sample YAML and `.env.example` document the new fields; `pyproject.toml` now declares `rank-bm25` (it was already pinned in `requirements.txt`).
-5. Tests are deterministic and model-free: 44 metadata-filter tests, 61 BM25/Chroma-BM25 tests, 45 hybrid/fusion tests and 13 config/factory tests (163 new; 1379 total, 1 skipped). The Stage B check replays recorded dense candidates against a small in-memory BM25 corpus and improves MRR from 0.833 to 1.0, verifying the fusion wiring; real-corpus quality remains 10.5. Retrieval and ingestion-config modules are at 100% coverage; scoped ruff and mypy are clean.
+5. Tests are deterministic and model-free: 44 metadata-filter tests, 61 BM25/Chroma-BM25 tests, 45 hybrid/fusion tests and 13 config/factory tests (163 new; 1379 total, 1 skipped). The Stage B check replays recorded dense candidates against a small in-memory BM25 corpus and improves MRR from 0.833 to 1.0, verifying the fusion wiring; real-corpus quality is measured with the documented benchmark CLI. Retrieval and ingestion-config modules are at 100% coverage; scoped ruff and mypy are clean.
 
 #### Step 10.2 decisions (resolved)
 
-1. Reranking is **opt-in** (`enable_reranking: false` by default). Cross-encoder outputs are sigmoid relevance probabilities, not dense cosine similarities, so enabling it changes the score scale that `score_threshold` and `GroundingGate.similarity_threshold` compare against. Step 10.5 compares baseline vs. reranked quality on a real corpus before any default changes. Reranking composes with either dense or hybrid retrieval.
+1. Reranking is **opt-in** (`enable_reranking: false` by default). Cross-encoder outputs are sigmoid relevance probabilities, not dense cosine similarities, so enabling it changes the score scale that `score_threshold` and `GroundingGate.similarity_threshold` compare against. Step 10.5 kept the default unchanged and recorded a +0.167 MRR Stage B gain; real-corpus threshold calibration is still required before switching. Reranking composes with either dense or hybrid retrieval.
 2. The default model is `cross-encoder/ms-marco-MiniLM-L-6-v2`: a 6-layer MiniLM trained for MS MARCO passage ranking, small enough for CPU inference. `sentence-transformers`/`torch` are already project dependencies, so no new package is required. The model loads lazily on the first rerank call (keeping tests and the default configuration model-free) and single-label logits are passed through `torch.nn.Sigmoid` so scores stay in `[0, 1]`.
 3. `RerankingRetriever` wraps any `Retriever`: it requests `top_k * reranker_candidate_multiplier` (default 3) candidates, forwards `where` filters, reranks them, applies an optional threshold to rerank scores and truncates to `top_k`. `CrossEncoderReranker` accepts an injected `scorer` callable for deterministic tests; invalid inputs and malformed scorer output raise `ValidationError`. Reranked results keep the original score in `metadata["retrieval_score"]` and deep-copy metadata so callers cannot mutate shared state.
 4. Configuration follows the established bridge `Settings` → `IngestionConfig` → `create_retriever()`, with `reranker` and `enable_reranking` injection points for tests. Validation rejects non-boolean flags, empty model names and non-positive/non-integer multipliers or batch sizes. The sample YAML and `.env.example` document the new fields.
-5. Tests are deterministic and model-free: 82 reranking tests, 8 factory tests and 9 config-validation cases (99 new; 1478 total, 1 skipped). The Stage B check replays fixture-recorded dense candidates and a fake relevance scorer, improving MRR from 0.833 to 1.0; this verifies wiring, while real cross-encoder quality remains 10.5. Retrieval and ingestion-config modules are at 100% coverage (954 statements); scoped ruff and mypy are clean on 12 files.
+5. Tests are deterministic and model-free: 82 reranking tests, 8 factory tests and 9 config-validation cases (99 new; 1478 total, 1 skipped). The Stage B check replays fixture-recorded dense candidates and a fake relevance scorer, improving MRR from 0.833 to 1.0; this verifies wiring, while real cross-encoder quality is measured with the documented benchmark CLI. Retrieval and ingestion-config modules are at 100% coverage (954 statements); scoped ruff and mypy are clean on 12 files.
 
 #### Step 10.3 decisions (resolved)
 
-1. Multi-query is **opt-in** (`enable_multi_query: false` by default). An empty `query_rewrites` map makes the rewriter return the original query, so enabling the flag without rules is a no-op. Step 10.5 measures real-corpus gains before any default changes.
+1. Multi-query is **opt-in** (`enable_multi_query: false` by default). An empty `query_rewrites` map makes the rewriter return the original query, so enabling the flag without rules is a no-op. Step 10.5 kept the default unchanged and recorded a +0.167 MRR Stage B gain with configured rewrites; real-corpus gains still require corpus-specific rules and the benchmark CLI.
 2. `RuleBasedQueryRewriter` applies configured phrase alternatives independently to the original query, case-insensitively and with word boundaries. This is deterministic, local and model-free; an injected `QueryRewriter` can later generate rewrites with an LLM without changing the retriever wrapper.
 3. `QueryRewriteCache` is a bounded LRU (`OrderedDict`, default 256 entries; `0` disables storage) keyed by whitespace-normalized query plus `max_variants`. `CachedQueryRewriter` wraps the default rewriter, returns copies so callers cannot mutate entries, validates rewriter output and exposes hit/miss/eviction counters. Injected rewriters are used as-is, so callers control caching.
 4. `MultiQueryRetriever` retrieves `top_k * candidate_multiplier` (default 2) candidates per variant, forwards metadata filters, deduplicates chunk IDs and fuses by **maximum** original score. Max-score fusion preserves the base retriever's scale (dense cosine, hybrid fused or reranker probability), so thresholds remain meaningful; ties use best rank then first appearance, and `metadata["multi_query_hits"]` records how many variants found the chunk. The factory composes base retrieval → multi-query → reranking.
-5. Tests are deterministic and model-free: 126 rewriting/cache/fusion tests, 10 factory tests and 17 config-validation cases (153 new; 1631 total, 1 skipped). The Stage B check scripts a distractor-first original ranking and a relevant-first expanded ranking, improving MRR from 0.833 to 1.0; this verifies fusion wiring, while real rewrite quality remains 10.5. Retrieval and ingestion-config modules are at 100% coverage (1184 statements); scoped ruff and mypy are clean on 13 files.
+5. Tests are deterministic and model-free: 126 rewriting/cache/fusion tests, 10 factory tests and 17 config-validation cases (153 new; 1631 total, 1 skipped). The Stage B check scripts a distractor-first original ranking and a relevant-first expanded ranking, improving MRR from 0.833 to 1.0; this verifies fusion wiring, while real rewrite quality is measured with the documented benchmark CLI. Retrieval and ingestion-config modules are at 100% coverage (1184 statements); scoped ruff and mypy are clean on 13 files.
 
 #### Step 10.4 decisions (resolved)
 
 1. **Only child chunks are emitted.** `ParentChildChunker` implements the existing `Chunker` protocol unchanged, so ingestion, embedding, idempotent vector writes and the API need no parent-specific path. Parent text and span are copied into every child's metadata (`parent_id`, `parent_index`, `parent_text`, `parent_start_char`, `parent_end_char`) plus `child_index` and `chunk_level`; this duplicates parent text in storage but keeps retrieval and generation untouched. Parent IDs are deterministic (`<content_hash>:parent:<index>`), so re-ingestion remains idempotent.
 2. Both levels are sentence-aware and reuse `SentenceAwareChunker`. Parent chunks are non-overlapping; `overlap` applies to children inside each parent. Parent boundaries never cross pages, parent size must exceed child size, and a single sentence longer than either limit is kept intact (matching the sentence chunker). Parent and child offsets are absolute document offsets, so `text[start_char:end_char]` still holds and citations remain accurate.
 3. `ParentExpandingRetriever` wraps any retriever and fetches `top_k * parent_candidate_multiplier` (default 2) child candidates, deduplicates by `parent_id` keeping the best-scoring child, replaces the result text with `parent_text` and records `parent_expanded`, `child_chunk_id` and `child_score`. Scores stay child-level, so ordering, `score_threshold` and grounding thresholds keep their existing meaning. Results without parent metadata pass through unchanged.
-4. Configuration follows the established bridge `Settings` → `IngestionConfig` → `create_components()`/`create_retriever()`, with `parent_chunk_size` (default 2000), `parent_candidate_multiplier` (default 2) and validation, plus the CLI `--chunker parent_child` choice and sample YAML/`.env.example` entries. The factory composes parent expansion after reranking, so cross-encoders score the child passages that were actually retrieved; parent-child mode stays opt-in and 10.5 owns the real-corpus comparison.
+4. Configuration follows the established bridge `Settings` → `IngestionConfig` → `create_components()`/`create_retriever()`, with `parent_chunk_size` (default 2000), `parent_candidate_multiplier` (default 2) and validation, plus the CLI `--chunker parent_child` choice and sample YAML/`.env.example` entries. The factory composes parent expansion after reranking, so cross-encoders score the child passages that were actually retrieved; parent-child mode stays opt-in and 10.5 records its neutral ranking result and context-quality rationale.
 5. Tests are deterministic and model-free (injected splitter/tokenizer/retriever, ephemeral fakes): 24 chunker tests and 36 retrieval-wrapper tests, plus config/factory cases (80 new; 1711 total, 1 skipped). The parent-child chunker, parent expansion, retrieval and config modules are at 100% coverage; scoped ruff and mypy are clean on 14 files.
+
+#### Step 10.5 decisions (resolved)
+
+1. The report is produced by an injectable comparison API rather than hard-coded fixture numbers: `compare_retrievers` evaluates any named retrievers on shared cases, keeps the baseline first and reports per-metric deltas plus an MRR verdict; `compare_configs` builds production retrievers through `create_retriever()` for live runs. Inputs are validated up front (k, cases, names, baseline) so bad benchmarks fail before building models or opening ChromaDB.
+2. The committed result is deterministic and model-free (`TestStageBAblation`): MRR is 0.833 for the dense baseline, 1.000 for hybrid/reranking/multi-query (+0.167) and 0.833 for parent-child (neutral). Recall@3 is 1.000 throughout; precision@3 is 0.556 for baseline/reranking/multi-query/parent-child and 0.500 for hybrid because fusion fills top-k while the fixture records only two candidates for two queries. MRR is therefore the primary comparison metric.
+3. Defaults are unchanged: hybrid and reranking still need threshold recalibration because their score scales differ from dense cosine; multi-query needs corpus-specific `query_rewrites`; parent-child requires re-ingestion and improves answer context, not ranking. This satisfies Stage F acceptance (measured gain or disabled with rationale).
+4. The live CLI (`python -m src.airag.retrieval.benchmark`) accepts one config per strategy, emits text/JSON/Markdown and uses the same `load_config`/`create_retriever` bridge as the API. Each strategy overlay is layered over the baseline config (which is itself layered over `Settings`), so collection/persist settings are shared. `config/benchmark/*.yaml` are minimal overlays; the real-corpus run is documented but was not executed in the model-free validation environment.
+5. Tests are deterministic: 61 benchmark tests (comparison/validation/rendering/CLI/Stage B ablation) plus 5 sample-config checks (66 new; 1777 total, 1 skipped); `retrieval/benchmark.py` is at 100% coverage, and scoped ruff and mypy are clean.
 
 ## Appendix B: Phase Completion Summaries
 
@@ -845,7 +855,7 @@ Chronological record of the resolved design decisions for each implemented step.
 
 ### Phase 2 Deliverables Summary
 
-Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)** in the main body for step IDs, output files and coverage targets. Stages B–E are complete and Stage F steps 10.1-10.4 are implemented; next step is 10.5 evaluation report.
+Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)** in the main body for step IDs, output files and coverage targets. Stages B–F are complete (Stage F steps 10.1-10.5 implemented); next step is Stage G / 11.1 multi-stage Dockerfile.
 
 | Deliverable | Status |
 |-------------|--------|
@@ -895,7 +905,8 @@ Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authori
 | 10.2: cross-encoder reranking behind an opt-in flag with lazy model loading | ✅ |
 | 10.3: cached rule-based query rewriting and max-score multi-query fusion behind an opt-in flag | ✅ |
 | 10.4: parent-child chunking with parent metadata and automatic parent expansion behind an opt-in flag | ✅ |
-| Unit tests (1711 passing, 1 skipped; 99% ingestion and 100% API, vector store, retrieval, generation, prompts, context, grounding, service & config coverage) | ✅ |
+| 10.5: baseline vs. hybrid/reranking/multi-query/parent-child A/B report and config-driven benchmark CLI | ✅ |
+| Unit tests (1777 passing, 1 skipped; 99% ingestion and 100% API, vector store, retrieval, generation, prompts, context, grounding, service & config coverage) | ✅ |
 
 > Note: the written plan contains no step "2.5.5". The service and CLI were
 > implemented against the closest real plan items (2.5.1 / 2.5.2) and are

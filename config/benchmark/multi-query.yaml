@@ -1,0 +1,6 @@
+# Stage F benchmark: cached rule-based multi-query retrieval (step 10.3).
+# Replace/extend query_rewrites with phrase alternatives from your corpus.
+enable_multi_query: true
+query_rewrites:
+  rag: ["retrieval augmented generation"]
+  faq: ["frequently asked questions"]

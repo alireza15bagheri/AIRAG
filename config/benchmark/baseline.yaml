@@ -1,0 +1,7 @@
+# Stage F benchmark baseline (step 10.5). Inherits embedding model,
+# collection and persist_directory from Settings/.env; only strategy flags are
+# pinned so the comparison cannot accidentally inherit an advanced default.
+retrieval_strategy: dense
+enable_reranking: false
+enable_multi_query: false
+chunker: fixed

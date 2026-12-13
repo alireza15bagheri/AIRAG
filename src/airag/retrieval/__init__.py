@@ -41,13 +41,30 @@ _EVALUATION_NAMES = frozenset(
     }
 )
 
+_BENCHMARK_NAMES = frozenset(
+    {
+        "BenchmarkReport",
+        "StrategyReport",
+        "compare_configs",
+        "compare_retrievers",
+        "format_benchmark",
+        "render_markdown",
+    }
+)
+
 
 def __getattr__(name: str):
-    """Lazily expose evaluation helpers so ``python -m ...evaluation`` is clean."""
+    """Lazily expose evaluation/benchmark helpers for clean module CLIs."""
     if name in _EVALUATION_NAMES:
         from src.airag.retrieval import evaluation
 
         value = getattr(evaluation, name)
+        globals()[name] = value
+        return value
+    if name in _BENCHMARK_NAMES:
+        from src.airag.retrieval import benchmark
+
+        value = getattr(benchmark, name)
         globals()[name] = value
         return value
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -79,6 +96,12 @@ __all__ = [
     "evaluate",
     "format_report",
     "load_cases",
+    "BenchmarkReport",
+    "StrategyReport",
+    "compare_configs",
+    "compare_retrievers",
+    "format_benchmark",
+    "render_markdown",
     "RetrievalResult",
     "Retriever",
     "validate_score_threshold",

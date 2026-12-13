@@ -1,0 +1,2 @@
+# Stage F benchmark: BM25 + dense weighted fusion (step 10.1).
+retrieval_strategy: hybrid
