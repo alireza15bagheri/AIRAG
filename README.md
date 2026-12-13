@@ -3,7 +3,7 @@
 > **A Retrieval-Augmented Generation application built as a structured learning journey.**
 > A portfolio-quality RAG system and a comprehensive educational resource for understanding modern RAG pipelines.
 
-**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG) ✅ **Complete** - 10.1 hybrid retrieval ✅ · 10.2 cross-encoder reranking ✅ · 10.3 query rewriting / multi-query ✅ · 10.4 parent-child chunking ✅ · 10.5 evaluation report ✅ · **Next:** Phase 11.1 multi-stage Dockerfile.
+**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG, 10.1-10.5) ✅ **Complete** · Stage G / Phase 11 (Production readiness) 🔄 **In progress** - 11.1 multi-stage Dockerfile + Compose ✅ · **Next:** Phase 11.2 secrets/config.
 
 ---
 
@@ -53,7 +53,7 @@ Key principle - **grounding**: the LLM never uses parametric knowledge. Answers 
 | React frontend | ✅ | Vite + React + TypeScript, typed client, upload progress, job polling, grounded chat with clickable citations and source previews, persisted conversation history and accessible error/empty states (9.1-9.5) |
 | Accessibility | ✅ | Skip link, labelled controls, live regions, busy states, upload validation, focus-managed source previews and responsive table layout (9.5) |
 | Advanced RAG | ✅ | Hybrid retrieval (10.1), cross-encoder reranking (10.2), multi-query rewriting (10.3), parent-child chunking (10.4) and the Stage B A/B evaluation report (10.5) |
-| Production readiness | 📋 | Planned - Docker, monitoring, security (Phase 11) |
+| Production readiness | 🔄 | Multi-stage Docker image, Compose stack (API + Ollama + persistent volumes), non-root runtime and healthchecks (11.1); security, reliability and CI next |
 
 ---
 
@@ -65,6 +65,7 @@ Key principle - **grounding**: the LLM never uses parametric knowledge. Answers 
 | Ingestion | PyMuPDF, python-docx, markdown |
 | RAG | Sentence Transformers (`all-MiniLM-L6-v2`), ChromaDB, BM25 (`rank-bm25`), Ollama |
 | Config | pydantic-settings, python-dotenv |
+| Deployment | Docker multi-stage build, Docker Compose, non-root runtime |
 | Tooling | pytest, ruff, mypy |
 
 ---
@@ -108,7 +109,7 @@ flowchart TD
 - Python 3.10+ (tested on 3.15)
 - Git
 - [Ollama](https://ollama.ai) (only for real LLM answers)
-- Docker & Docker Compose (optional, Phase 11+)
+- Docker & Docker Compose v2.24+ (optional; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md))
 
 ### Installation
 
@@ -148,6 +149,34 @@ cp .env.example .env       # VITE_API_BASE_URL=http://127.0.0.1:8000
 npm run dev                # http://localhost:5173
 npm test                   # vitest
 ```
+
+### Run with Docker Compose
+
+The container baseline runs the API and Ollama locally; ports bind to
+`127.0.0.1`, and Chroma, uploads, the JSONL DLQ and model caches live in named
+volumes.
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+docker compose exec ollama ollama pull llama3.2:3b
+
+curl http://127.0.0.1:8000/healthz
+curl http://127.0.0.1:8000/readyz
+```
+
+Build the model-free test stage or the runtime image directly:
+
+```bash
+docker build --target test -t airag:test .
+docker build --target runtime -t airag:runtime .
+```
+
+The image pins Python 3.12 for ML wheel availability, runs as UID/GID 10001 and
+uses `/healthz` for its container healthcheck. See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for configuration, volumes, security
+notes and troubleshooting. The API still has no authentication or rate limiting,
+so keep the Compose ports bound to localhost.
 
 ---
 
@@ -189,7 +218,7 @@ curl -X POST http://127.0.0.1:8000/query \
 airag/
 ├── config/                 # ingestion.yaml sample (pipeline + retrieval)
 ├── demo/                   # Phase 1 learning scripts
-├── docs/                   # architecture, roadmap, decisions, RAG concepts
+├── docs/                   # architecture, roadmap, decisions, deployment, RAG concepts
 ├── frontend/               # React + TypeScript (Vite) frontend (Stage E)
 ├── src/airag/
 │   ├── api/                # FastAPI app, routers, schemas (Stage D)
@@ -198,6 +227,11 @@ airag/
 │   ├── retrieval/          # Dense + BM25/hybrid + multi-query + reranking + parent expansion, evaluation + A/B benchmark (Stages B/F)
 │   └── config.py           # Pydantic settings
 ├── tests/                  # unit/ + integration/
+├── Dockerfile              # builder -> test -> runtime (non-root, healthcheck)
+├── docker-compose.yml      # API + Ollama + persistent Chroma/uploads/cache volumes
+├── .dockerignore
+├── requirements.txt
+├── requirements-dev.txt    # pinned pytest tooling for the container test stage
 ├── pyproject.toml
 └── README.md
 ```
@@ -219,9 +253,9 @@ airag/
 | 8 | FastAPI RAG API (8.1-8.6) | ✅ Complete |
 | 9 | React frontend (9.1-9.5) | ✅ Complete |
 | 10 | Advanced RAG (10.1-10.5) | ✅ Complete |
-| 11 | Production readiness (11.1-11.7) | 📋 Planned |
+| 11 | Production readiness (11.1-11.7) | 🔄 In progress (11.1 complete) |
 
-**Next step:** 11.1 - Multi-stage Dockerfile (build/test/runtime) with `docker-compose.yml` for the app + Chroma volume + Ollama, a non-root user and healthchecks.
+**Next step:** 11.2 - Secrets/config: complete `.env.example`, validate `Settings` at startup and document credential rotation (no secrets in Git).
 
 The full step-by-step plan, stage execution status and design decisions live in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -232,6 +266,7 @@ The full step-by-step plan, stage execution status and design decisions live in 
 | Document | Purpose |
 |----------|---------|
 | [ROADMAP.md](docs/ROADMAP.md) | Detailed phase roadmap, stage status, decision log |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker image stages, Compose stack, volumes, operations and troubleshooting |
 | [EVALUATION.md](docs/EVALUATION.md) | Stage B baseline vs. advanced-strategy A/B report |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, data flows, component diagrams |
 | [LEARNING_ROADMAP.md](docs/LEARNING_ROADMAP.md) | Step-by-step learning path with exercises |
@@ -248,7 +283,7 @@ The full step-by-step plan, stage execution status and design decisions live in 
 | Integration | Service interactions, API endpoints (TestClient + `httpx.ASGITransport`) | `pytest`, `httpx` |
 | E2E | Full pipeline (planned) | `pytest`, fixtures |
 
-Current snapshot: **1777 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker/rewriter/parent-child/benchmark tests inject fakes and never load models) and **101 passing** in `frontend/` (vitest: typed client, upload progress, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, parent expansion, evaluation, strategy benchmark, config wiring) and the parent-child chunker are at 100% coverage.
+Current snapshot: **1804 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker/rewriter/parent-child/benchmark tests inject fakes and never load models; deployment tests parse the Dockerfile, Compose stack and `.dockerignore` without a Docker daemon) and **101 passing** in `frontend/` (vitest: typed client, upload progress, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, parent expansion, evaluation, strategy benchmark, config wiring) and the parent-child chunker are at 100% coverage.
 
 ```bash
 # Full suite
@@ -279,6 +314,7 @@ is documented in [docs/EVALUATION.md](docs/EVALUATION.md); repeat it with
 - Hybrid retrieval (10.1) and cross-encoder reranking (10.2) are opt-in and use different score scales than dense cosine; recalibrate retrieval/grounding thresholds before enabling either. Reranking also downloads the cross-encoder model on first use. The Stage B A/B report is in [docs/EVALUATION.md](docs/EVALUATION.md).
 - Multi-query rewriting (10.3) is opt-in and does nothing until `query_rewrites` contains phrase alternatives. Fusion keeps the base retriever's max score, so thresholds stay meaningful. The committed Stage B comparison shows an MRR gain; real-corpus numbers require the benchmark CLI in [docs/EVALUATION.md](docs/EVALUATION.md).
 - Parent-child chunking (10.4) is opt-in via `chunker: parent_child`; automatic parent expansion is wired only for that strategy. Parent text is duplicated in each child's metadata, parents are sentence-aligned and non-overlapping, and a single sentence longer than the parent/child limit is kept intact. Parent expansion improves answer context but not ranking MRR, so it stays disabled by default. See [docs/EVALUATION.md](docs/EVALUATION.md).
+- The container stack (11.1) runs one API worker because the ingestion job registry is process-local; Chroma/upload/model-cache volumes are persistent, but a backup/restore drill and CI image publishing are still planned (11.4/11.6). Ports bind to localhost until authentication and rate limiting land (11.3).
 - API streaming responses are not exposed yet (`answer_stream()` exists in the service).
 
 ---

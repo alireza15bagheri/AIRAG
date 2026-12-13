@@ -1,0 +1,54 @@
+# Version control and editors
+.git
+.github
+.vscode
+.idea
+*.swp
+*.swo
+
+# Local secrets - only .env.example belongs in the build context
+.env
+.env.local
+.env.*.local
+
+# Python and test caches
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Local runtime data and vector stores
+data/
+uploads/
+my_chroma_db/
+chroma_db/
+*.db
+*.sqlite3
+
+# Model caches and downloaded weights
+.huggingface/
+.hf_cache/
+.cache/
+models/
+*.safetensors
+*.onnx
+
+# Frontend build output (Python image only)
+frontend/node_modules/
+frontend/dist/
+
+# Logs and temporary files
+logs/
+*.log
+*.tmp
+*.temp
+demo/output/
+pyproject.toml.bak

@@ -1,0 +1,93 @@
+# AIRAG local production-like stack (step 11.1).
+#
+#   cp .env.example .env
+#   docker compose up -d --build
+#   docker compose exec ollama ollama pull llama3.2:3b
+#
+# The API and Ollama ports bind to 127.0.0.1 by default. The API has no
+# authentication, CORS policy or rate limiting yet, so do not publish it.
+
+name: airag
+
+services:
+  ollama:
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${OLLAMA_HOST_PORT:-11434}:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+
+  airag:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        TORCH_VERSION: ${TORCH_VERSION:-2.15.0}
+    image: airag:${AIRAIG_IMAGE_TAG:-local}
+    init: true
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${AIRAIG_HOST_PORT:-8000}:8000"
+    # Optional: any value not set below is read from .env when it exists.
+    # Entries in `environment` win over `env_file`.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: production
+      DEBUG: "false"
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      UPLOAD_DIR: /data/uploads
+      CHROMA_PERSIST_DIR: /data/chroma
+      DLQ_PATH: /data/dlq/dlq.jsonl
+      EMBEDDING_DEVICE: cpu
+      OLLAMA_BASE_URL: http://ollama:11434
+      HF_HOME: /home/airag/.cache/huggingface
+    volumes:
+      - chroma-data:/data/chroma
+      - uploads-data:/data/uploads
+      - dlq-data:/data/dlq
+      - hf-cache:/home/airag/.cache/huggingface
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  chroma-data:
+  uploads-data:
+  dlq-data:
+  hf-cache:
+  ollama-data:
