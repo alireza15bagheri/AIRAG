@@ -1,8 +1,9 @@
 # Deployment Guide
 
-> Container baseline for AIRAG (Stage G / step 11.1). The compose stack is a
-> local, production-like deployment: it is **not** hardened for public exposure
-> yet because the API still has no authentication, CORS policy or rate limiting.
+> Container baseline for AIRAG (Stage G / steps 11.1-11.3). The compose stack
+> is a local, production-like deployment with API-key authentication, a
+> per-process rate limit and upload content validation. It is **not** hardened
+> for public exposure yet because there is no TLS or CORS policy.
 
 ---
 
@@ -47,14 +48,17 @@ the pinned ML stack has stable manylinux wheels for 3.12, while 3.15 has no
 
 ```bash
 cp .env.example .env
+# Generate an API key and set API_KEY in .env; Compose refuses to start without it
+python -c "import secrets; print(secrets.token_urlsafe(32))"
 docker compose up -d --build
 
 # Pull the generation model into the Ollama volume (first run only)
 docker compose exec ollama ollama pull llama3.2:3b
 
-# Health checks
+# Health checks are public; other routes require the key
 curl http://127.0.0.1:8000/healthz
 curl http://127.0.0.1:8000/readyz
+curl -H "X-API-Key: <your-key>" http://127.0.0.1:8000/documents
 ```
 
 Swagger UI: <http://127.0.0.1:8000/docs>
@@ -112,7 +116,9 @@ field-specific error instead of failing on the first request:
 - hybrid weights cannot both be zero; similarity and sampling values are
   range-checked;
 - `ollama_base_url` must be an `http://` or `https://` URL;
-- `APP_ENV=production` requires `DEBUG=false`.
+- rate-limit requests and window values must be positive;
+- `APP_ENV=production` requires `DEBUG=false` and a non-empty `API_KEY` of at
+  least 16 characters; keys cannot contain whitespace or control characters.
 
 Complex `.env` values use JSON syntax, for example
 `ALLOWED_EXTENSIONS=["pdf", "docx", "md", "txt"]` and
@@ -123,14 +129,19 @@ copy it and edit locally.
 
 ### Secrets and rotation
 
-AIRAG currently needs **no application credentials**: Ollama is reached on the
-private Compose network or localhost, and ChromaDB is an embedded local store.
-The API has no authentication yet (Phase 11.3), so `API_KEY` and `SECRET_KEY` in
-`.env.example` are commented placeholders and are not read by `Settings`.
+AIRAG needs an **API key in production**: it is compared in constant time,
+never logged, and required on every route except `/healthz` and `/readyz`.
+Development and test may leave `API_KEY` unset to disable authentication.
+Clients send `X-API-Key: <key>` (or `Authorization: Bearer <key>`), and the
+frontend can read the same value from `VITE_API_KEY`. Ollama is reached on the
+private Compose network or localhost, and ChromaDB is an embedded local store;
+neither needs credentials. `SECRET_KEY` remains reserved for future token
+sessions.
 
 | Credential | Current use | Storage | Rotation |
 |------------|-------------|---------|----------|
-| `API_KEY` / `SECRET_KEY` | Reserved for 11.3 authentication; inactive | None committed | Not applicable until 11.3 |
+| `API_KEY` | Required for production API access; optional in development | Local `.env` or orchestrator secret store; never committed | Issue a replacement, update `.env` and clients, recreate the API, verify, then discard the old key |
+| `SECRET_KEY` | Reserved for future token sessions; inactive | None committed | Not applicable yet |
 | `HF_TOKEN` | Optional, only for gated Hugging Face models | Local `.env` or orchestrator secret store | Revoke the old token at Hugging Face, issue a new one, update `.env`, restart |
 | Ollama / ChromaDB | No credentials | N/A | N/A |
 
@@ -144,8 +155,10 @@ Rules:
   optional local `.env` only.
 - To rotate a credential: issue the replacement at the provider, update `.env`
   or the secret store, recreate the API (`docker compose up -d --force-recreate
-  airag`), verify `/healthz`, `/readyz` and one real query, then revoke the old
-  credential. Record the rotation date, never the secret value.
+  airag`), verify `/healthz`, `/readyz` and one authenticated request, then
+  revoke the old credential. Only one `API_KEY` is accepted at a time, so
+  rotating it immediately invalidates clients that still use the old value.
+  Record the rotation date, never the secret value.
 - If a secret is committed or logged: revoke it immediately, rotate it, purge
   it from Git history with a tool such as `git filter-repo`, force-push with
   coordination, and audit provider usage. Removing it from the latest commit
@@ -172,8 +185,18 @@ first.
   enable `no-new-privileges`.
 - No secrets are baked into the image; `.env` and `.env.*` are excluded by
   `.dockerignore` (only `.env.example` is kept).
-- The API remains a localhost development service until Phase 11.3 adds
-  authentication, upload hardening and rate limiting. Do not publish it.
+- API-key authentication covers every route except the two health probes,
+  including `/docs` and `/openapi.json`; rejected requests receive a 401 with
+  `WWW-Authenticate`. Compose requires `API_KEY`, so a missing production key
+  fails fast instead of silently exposing the API.
+- A fixed-window limiter caps each client IP per process (120 requests per 60
+  seconds by default) and returns 429 with `Retry-After` and
+  `X-RateLimit-*` headers; health probes do not consume quota.
+- Uploads are extension-allowlisted, size-capped, streamed, content-checked
+  against PDF/DOCX/plain-text signatures and removed when validation fails.
+  Deletion resolves stored paths and refuses anything outside `upload_dir`.
+- There is still no TLS, CORS policy, shared multi-worker limiter or antivirus
+  scanning. Keep the API on localhost or behind a trusted reverse proxy.
 
 ---
 
@@ -197,9 +220,13 @@ first.
   with a single worker. Multi-worker support needs an external job store.
 - No backup/restore procedure or restore drill is committed yet; Phase 11.4
   adds the ChromaDB backup workflow.
-- No authentication, CORS policy, rate limiting or magic-byte upload validation
-  yet; Phase 11.3 owns those items. Configuration and secret hygiene are
-  handled by Phase 11.2.
+- Authentication is a single static API key (no user accounts, JWT sessions or
+  key overlap during rotation), and the rate limiter is process-local and keyed
+  by peer IP. Multi-worker or public deployments need a shared limiter and a
+  trusted proxy that strips spoofed forwarding headers.
+- Upload validation checks format signatures and text/binary heuristics; it is
+  not a malware scanner. There is no TLS or CORS policy yet. Configuration and
+  secret hygiene are handled by Phase 11.2.
 - The frontend is still run separately with Vite (`cd frontend && npm run dev`);
   the container serves the API only.
 - The image is built for the host architecture; multi-arch manifests and CI

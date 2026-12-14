@@ -10,8 +10,20 @@ from typing import Any
 from fastapi import FastAPI, Request
 from pydantic import ValidationError as PydanticValidationError
 
+from src.airag.api.auth import (
+    api_key_matches,
+    extract_api_key,
+    is_public_path,
+    unauthorized_response,
+)
 from src.airag.api.errors import register_exception_handlers
 from src.airag.api.jobs import JobStore
+from src.airag.api.rate_limit import (
+    FixedWindowRateLimiter,
+    client_key,
+    rate_limit_headers,
+    rate_limited_response,
+)
 from src.airag.api.routers.documents import router as documents_router
 from src.airag.api.routers.health import router as health_router
 from src.airag.api.routers.jobs import router as jobs_router
@@ -57,6 +69,7 @@ def create_app(
     job_store: JobStore | None = None,
     vector_store: Any | None = None,
     generation_service: Any | None = None,
+    rate_limiter: FixedWindowRateLimiter | None = None,
     title: str | None = None,
     version: str = "0.1.0",
 ) -> FastAPI:
@@ -75,6 +88,9 @@ def create_app(
             ``answer(question, ...)`` for ``POST /query``. Built lazily from
             settings when omitted; tests inject a fake so no model or provider
             is touched.
+        rate_limiter: Optional fixed-window limiter. Built from settings when
+            omitted; tests inject a clock-driven limiter for deterministic
+            quota tests.
         title: Optional API title; defaults to the configured app name.
         version: API version string exposed by OpenAPI.
 
@@ -101,6 +117,11 @@ def create_app(
         raise ValidationError(
             "generation_service must expose a callable answer(question) method"
         )
+    if rate_limiter is not None and not isinstance(rate_limiter, FixedWindowRateLimiter):
+        raise ValidationError("rate_limiter must be a FixedWindowRateLimiter instance")
+    limiter = rate_limiter or FixedWindowRateLimiter(
+        resolved.rate_limit_requests, resolved.rate_limit_window_seconds
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -121,6 +142,34 @@ def create_app(
     app.state.job_store = job_store if job_store is not None else JobStore()
     app.state.vector_store = vector_store
     app.state.generation_service = generation_service
+    app.state.rate_limiter = limiter
+
+    @app.middleware("http")
+    async def api_key_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
+        if resolved.api_key is None or is_public_path(request.url.path):
+            return await call_next(request)
+        if api_key_matches(extract_api_key(request), resolved.api_key):
+            return await call_next(request)
+        logger.warning("api.authentication_failed", extra={"path": request.url.path})
+        return unauthorized_response(request)
+
+    @app.middleware("http")
+    async def rate_limit_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
+        # Registered after auth and before correlation ID: execution order is
+        # correlation ID -> rate limit -> auth, so every response is both
+        # correlated and quota-limited (including rejected credentials).
+        if not resolved.rate_limit_enabled or is_public_path(request.url.path):
+            return await call_next(request)
+        decision = limiter.check(client_key(request))
+        if not decision.allowed:
+            logger.warning(
+                "api.rate_limit_exceeded", extra={"path": request.url.path}
+            )
+            return rate_limited_response(request, decision)
+        response = await call_next(request)
+        for name, value in rate_limit_headers(decision).items():
+            response.headers[name] = value
+        return response
 
     @app.middleware("http")
     async def correlation_id_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]

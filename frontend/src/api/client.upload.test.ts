@@ -20,6 +20,7 @@ class FakeXMLHttpRequest {
   body: FormData | null = null
   onload: (() => void) | null = null
   onerror: (() => void) | null = null
+  requestHeaders: Record<string, string> = {}
   private headers: Record<string, string> = {}
 
   open(method: string, url: string): void {
@@ -30,6 +31,10 @@ class FakeXMLHttpRequest {
   send(body: FormData): void {
     this.body = body
     FakeXMLHttpRequest.instances.push(this)
+  }
+
+  setRequestHeader(name: string, value: string): void {
+    this.requestHeaders[name] = value
   }
 
   getResponseHeader(name: string): string | null {
@@ -77,6 +82,23 @@ describe('ApiClient.uploadDocument with progress', () => {
     await expect(promise).resolves.toMatchObject({ job_id: 'job-1', status: 'queued' })
     expect(onProgress).toHaveBeenNthCalledWith(1, 25, 100)
     expect(onProgress).toHaveBeenNthCalledWith(2, 100, 100)
+  })
+
+  it('sends the API key on progress uploads', async () => {
+    const client = new ApiClient({ baseUrl: 'http://api.test', apiKey: 'secret-key' })
+
+    const promise = client.uploadDocument(new Blob(['hello']), 'notes.txt', {
+      onProgress: vi.fn(),
+    })
+    const xhr = FakeXMLHttpRequest.instances[0]
+
+    expect(xhr.requestHeaders['X-API-Key']).toBe('secret-key')
+
+    xhr.status = 202
+    xhr.responseText = JSON.stringify({ job_id: 'job-1', status: 'queued' })
+    xhr.onload?.()
+
+    await expect(promise).resolves.toMatchObject({ job_id: 'job-1' })
   })
 
   it('rejects with the parsed error envelope', async () => {

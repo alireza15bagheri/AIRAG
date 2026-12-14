@@ -1,10 +1,11 @@
 /**
  * Typed client for the AIRAG FastAPI backend (step 9.1).
  *
- * The base URL comes from ``VITE_API_BASE_URL`` (see ``.env.example``) and can
- * be overridden per instance for tests or alternate deployments. Every method
- * mirrors one Stage D endpoint and returns its typed response; non-2xx
- * responses raise ``ApiError`` carrying the API's error envelope.
+ * The base URL comes from ``VITE_API_BASE_URL`` and the optional API key from
+ * ``VITE_API_KEY`` (see ``.env.example``); both can be overridden per instance
+ * for tests or alternate deployments. Every method mirrors one Stage D
+ * endpoint and returns its typed response; non-2xx responses raise ``ApiError``
+ * carrying the API's error envelope.
  */
 
 import type {
@@ -66,6 +67,8 @@ export class ApiError extends Error {
 export interface ApiClientOptions {
   /** Overrides ``VITE_API_BASE_URL``; trailing slashes are trimmed. */
   baseUrl?: string;
+  /** Overrides ``VITE_API_KEY``; sent as the ``X-API-Key`` header. */
+  apiKey?: string;
   /** Injectable fetch for tests; defaults to the global implementation. */
   fetchImpl?: typeof fetch;
 }
@@ -85,18 +88,35 @@ function resolveBaseUrl(explicit?: string): string {
   return baseUrl.replace(/\/+$/, "");
 }
 
+function resolveApiKey(explicit?: string): string | undefined {
+  const configured = explicit ?? import.meta.env?.VITE_API_KEY;
+  const apiKey = configured?.trim();
+  return apiKey ? apiKey : undefined;
+}
+
 /** Thin typed wrapper over the Stage D HTTP API. */
 export class ApiClient {
   readonly baseUrl: string;
+  readonly apiKey: string | undefined;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: ApiClientOptions = {}) {
     this.baseUrl = resolveBaseUrl(options.baseUrl);
+    this.apiKey = resolveApiKey(options.apiKey);
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
   }
 
+  private withAuth(init?: RequestInit): RequestInit | undefined {
+    if (!this.apiKey) {
+      return init;
+    }
+    const headers = new Headers(init?.headers);
+    headers.set("X-API-Key", this.apiKey);
+    return { ...init, headers };
+  }
+
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
-    const response = await this.fetchImpl(`${this.baseUrl}${path}`, init);
+    const response = await this.fetchImpl(`${this.baseUrl}${path}`, this.withAuth(init));
     if (!response.ok) {
       throw await ApiError.fromResponse(response);
     }
@@ -157,6 +177,9 @@ export class ApiClient {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `${this.baseUrl}/documents`);
+      if (this.apiKey) {
+        xhr.setRequestHeader("X-API-Key", this.apiKey);
+      }
       xhr.upload.addEventListener("progress", (event) => {
         if (event.lengthComputable) {
           onProgress(event.loaded, event.total);

@@ -1,11 +1,13 @@
 # AIRAG local production-like stack (step 11.1).
 #
 #   cp .env.example .env
+#   # set API_KEY in .env (production Compose requires it)
 #   docker compose up -d --build
 #   docker compose exec ollama ollama pull llama3.2:3b
 #
-# The API and Ollama ports bind to 127.0.0.1 by default. The API has no
-# authentication, CORS policy or rate limiting yet, so do not publish it.
+# The API and Ollama ports bind to 127.0.0.1 by default. API-key auth and a
+# per-process rate limit protect the HTTP surface, but there is no TLS or CORS
+# policy yet; keep the stack local and do not publish it.
 
 name: airag
 
@@ -51,6 +53,9 @@ services:
     environment:
       APP_ENV: production
       DEBUG: "false"
+      # Required: set API_KEY in .env (see .env.example). Compose fails fast
+      # instead of starting a production API without authentication.
+      API_KEY: "${API_KEY:?Set API_KEY in .env (see .env.example)}"
       HOST: "0.0.0.0"
       PORT: "8000"
       UPLOAD_DIR: /data/uploads

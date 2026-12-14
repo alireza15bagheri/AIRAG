@@ -53,6 +53,24 @@ describe('ApiClient configuration', () => {
 
     expect(client.baseUrl).toBe('http://explicit.test')
   })
+
+  it('reads and trims VITE_API_KEY from the environment', () => {
+    vi.stubEnv('VITE_API_KEY', '  env-key  ')
+
+    const client = new ApiClient({ fetchImpl: vi.fn() })
+
+    expect(client.apiKey).toBe('env-key')
+  })
+
+  it('prefers an explicit API key and lets a blank override disable it', () => {
+    vi.stubEnv('VITE_API_KEY', 'env-key')
+
+    const explicit = new ApiClient({ apiKey: 'explicit-key', fetchImpl: vi.fn() })
+    const blank = new ApiClient({ apiKey: '   ', fetchImpl: vi.fn() })
+
+    expect(explicit.apiKey).toBe('explicit-key')
+    expect(blank.apiKey).toBeUndefined()
+  })
 })
 
 describe('ApiClient requests', () => {
@@ -65,6 +83,23 @@ describe('ApiClient requests', () => {
 
     expect(health).toEqual({ status: 'ok', app: 'AIRAG', version: '0.1.0' })
     expect(fetchImpl).toHaveBeenCalledWith('http://api.test/healthz', undefined)
+  })
+
+  it('sends the API key as an X-API-Key header', async () => {
+    const fetchImpl = vi.fn<(input: RequestInfo | URL, init?: RequestInit) =>
+      Promise<Response>>(() =>
+      Promise.resolve(jsonResponse({ status: 'ok', app: 'AIRAG', version: '0.1.0' })),
+    )
+    const client = new ApiClient({
+      baseUrl: 'http://api.test',
+      apiKey: 'secret-key',
+      fetchImpl,
+    })
+
+    await client.health()
+
+    const init = fetchImpl.mock.calls[0][1]
+    expect(new Headers(init?.headers).get('x-api-key')).toBe('secret-key')
   })
 
   it('GETs /readyz', async () => {

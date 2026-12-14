@@ -11,7 +11,7 @@ error and empty states.
 ```bash
 npm install
 npm run dev        # dev server on http://localhost:5173
-npm test           # vitest (101 unit + component tests)
+npm test           # vitest (105 unit + component tests)
 npm run build      # type-check (tsc -b) + production build
 npm run lint       # oxlint
 npm run preview    # preview the production build
@@ -19,12 +19,17 @@ npm run preview    # preview the production build
 
 ## Configuration
 
-The API base URL comes from the environment (see `.env.example`):
+The API base URL and optional API key come from the environment (see
+`.env.example`):
 
 ```bash
 cp .env.example .env
 # VITE_API_BASE_URL=http://127.0.0.1:8000
+# VITE_API_KEY=<key, when the API has API_KEY set>
 ```
+
+`VITE_API_KEY` is inlined into the browser bundle. Use it only for a trusted
+local UI, never for a public deployment.
 
 Start the backend first:
 

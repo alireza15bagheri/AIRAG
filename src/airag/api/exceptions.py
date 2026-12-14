@@ -29,4 +29,18 @@ class ConflictError(APIError):
     """Operation conflicts with the resource's current state (HTTP 409)."""
 
 
-__all__ = ["APIError", "ConflictError", "ResourceNotFoundError"]
+class AuthenticationError(APIError):
+    """Missing or invalid API credentials (HTTP 401)."""
+
+
+class RateLimitExceededError(APIError):
+    """A client exceeded its request quota (HTTP 429)."""
+
+
+__all__ = [
+    "APIError",
+    "AuthenticationError",
+    "ConflictError",
+    "RateLimitExceededError",
+    "ResourceNotFoundError",
+]

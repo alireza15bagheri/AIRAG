@@ -3,7 +3,7 @@
 > **A Retrieval-Augmented Generation application built as a structured learning journey.**
 > A portfolio-quality RAG system and a comprehensive educational resource for understanding modern RAG pipelines.
 
-**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG, 10.1-10.5) ✅ **Complete** · Stage G / Phase 11 (Production readiness) 🔄 **In progress** - 11.1 multi-stage Dockerfile + Compose ✅ · 11.2 secrets/config + startup validation ✅ · **Next:** Phase 11.3 security.
+**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG, 10.1-10.5) ✅ **Complete** · Stage G / Phase 11 (Production readiness) 🔄 **In progress** - 11.1 multi-stage Dockerfile + Compose ✅ · 11.2 secrets/config + startup validation ✅ · 11.3 upload validation + API-key auth + rate limiting ✅ · **Next:** Phase 11.4 reliability.
 
 ---
 
@@ -53,7 +53,7 @@ Key principle - **grounding**: the LLM never uses parametric knowledge. Answers 
 | React frontend | ✅ | Vite + React + TypeScript, typed client, upload progress, job polling, grounded chat with clickable citations and source previews, persisted conversation history and accessible error/empty states (9.1-9.5) |
 | Accessibility | ✅ | Skip link, labelled controls, live regions, busy states, upload validation, focus-managed source previews and responsive table layout (9.5) |
 | Advanced RAG | ✅ | Hybrid retrieval (10.1), cross-encoder reranking (10.2), multi-query rewriting (10.3), parent-child chunking (10.4) and the Stage B A/B evaluation report (10.5) |
-| Production readiness | 🔄 | Multi-stage Docker image, Compose stack (API + Ollama + persistent volumes), non-root runtime and healthchecks (11.1); security, reliability and CI next |
+| Production readiness | 🔄 | Multi-stage Docker image, Compose stack (API + Ollama + persistent volumes), non-root runtime and healthchecks (11.1); startup-validated config/secrets (11.2); upload validation, API-key auth and rate limiting (11.3); reliability, performance and CI next (11.4-11.6) |
 
 ---
 
@@ -124,7 +124,7 @@ pip install -r requirements.txt
 cp .env.example .env            # then edit .env
 ```
 
-> `.env.example` is complete and tested to load as-is. `.env` is gitignored; invalid values stop startup with a field-specific error, complex values use JSON syntax, and `APP_ENV=production` requires `DEBUG=false`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#startup-validation) and [secrets and rotation](docs/DEPLOYMENT.md#secrets-and-rotation).
+> `.env.example` is complete and tested to load as-is. `.env` is gitignored; invalid values stop startup with a field-specific error, complex values use JSON syntax, and `APP_ENV=production` requires `DEBUG=false` plus an `API_KEY` of at least 16 characters. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#startup-validation) and [secrets and rotation](docs/DEPLOYMENT.md#secrets-and-rotation).
 >
 > `PYTHONPATH=src` is required when running from the repo root unless the package is installed with `pip install -e .`.
 
@@ -135,6 +135,14 @@ PYTHONPATH=src python -m uvicorn "src.airag.api.main:app" --host 127.0.0.1 --por
 ```
 
 Swagger UI: <http://127.0.0.1:8000/docs> · OpenAPI: <http://127.0.0.1:8000/openapi.json>
+
+When `API_KEY` is set, every route except `/healthz` and `/readyz` requires the
+key, including Swagger UI and OpenAPI. Send `X-API-Key: <key>` (or
+`Authorization: Bearer <key>`):
+
+```bash
+curl -H "X-API-Key: $API_KEY" http://127.0.0.1:8000/documents
+```
 
 ### Run the Tests
 
@@ -147,7 +155,7 @@ PYTHONPATH=src python -m pytest
 ```bash
 cd frontend
 npm install
-cp .env.example .env       # VITE_API_BASE_URL=http://127.0.0.1:8000
+cp .env.example .env       # set VITE_API_BASE_URL and VITE_API_KEY if the API requires one
 npm run dev                # http://localhost:5173
 npm test                   # vitest
 ```
@@ -160,11 +168,14 @@ volumes.
 
 ```bash
 cp .env.example .env
+# Generate a key and set API_KEY in .env; production Compose requires it:
+python -c "import secrets; print(secrets.token_urlsafe(32))"
 docker compose up -d --build
 docker compose exec ollama ollama pull llama3.2:3b
 
 curl http://127.0.0.1:8000/healthz
 curl http://127.0.0.1:8000/readyz
+curl -H "X-API-Key: <your-key>" http://127.0.0.1:8000/documents
 ```
 
 Build the model-free test stage or the runtime image directly:
@@ -177,8 +188,9 @@ docker build --target runtime -t airag:runtime .
 The image pins Python 3.12 for ML wheel availability, runs as UID/GID 10001 and
 uses `/healthz` for its container healthcheck. See
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for configuration, volumes, security
-notes and troubleshooting. The API still has no authentication or rate limiting,
-so keep the Compose ports bound to localhost.
+notes and troubleshooting. The API enforces an API key (required by Compose)
+and a per-process rate limit, but there is no TLS or CORS policy yet, so keep
+the Compose ports bound to localhost.
 
 ---
 
@@ -197,6 +209,11 @@ so keep the Compose ports bound to localhost.
 | GET | `/jobs/{job_id}` | One ingestion job status |
 | POST | `/query` | Grounded Q&A: answer + citations + cited passages and scores |
 
+When `API_KEY` is configured, all endpoints except `/healthz` and `/readyz`
+require `X-API-Key` or a Bearer token. Production startup refuses to run
+without a key. Failed auth returns 401, content/extension failures 422 and an
+exhausted request quota 429, all in the shared error envelope.
+
 ---
 
 ## Usage Examples
@@ -209,6 +226,7 @@ PYTHONPATH=src python -m src.airag.ingestion.cli \
 # Ask a grounded question (API must be running, documents ingested)
 curl -X POST http://127.0.0.1:8000/query \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: $API_KEY" \
   -d '{"question": "What is retrieval-augmented generation?", "top_k": 5}'
 ```
 
@@ -255,9 +273,9 @@ airag/
 | 8 | FastAPI RAG API (8.1-8.6) | ✅ Complete |
 | 9 | React frontend (9.1-9.5) | ✅ Complete |
 | 10 | Advanced RAG (10.1-10.5) | ✅ Complete |
-| 11 | Production readiness (11.1-11.7) | 🔄 In progress (11.1-11.2 complete) |
+| 11 | Production readiness (11.1-11.7) | 🔄 In progress (11.1-11.3 complete) |
 
-**Next step:** 11.3 - Security: upload magic-byte validation, path-traversal checks, authentication and rate limiting.
+**Next step:** 11.4 - Reliability: retries/backoff, DLQ replay, checkpoint and ChromaDB backup/restore drill.
 
 The full step-by-step plan, stage execution status and design decisions live in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -285,7 +303,7 @@ The full step-by-step plan, stage execution status and design decisions live in 
 | Integration | Service interactions, API endpoints (TestClient + `httpx.ASGITransport`) | `pytest`, `httpx` |
 | E2E | Full pipeline (planned) | `pytest`, fixtures |
 
-Current snapshot: **1856 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker/rewriter/parent-child/benchmark tests inject fakes and never load models; deployment tests parse the Dockerfile, Compose stack and `.dockerignore` without a Docker daemon; config tests load `.env.example` and validate startup failures without touching secrets) and **101 passing** in `frontend/` (vitest: typed client, upload progress, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, parent expansion, evaluation, strategy benchmark, config wiring) and the parent-child chunker are at 100% coverage.
+Current snapshot: **1965 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker/rewriter/parent-child/benchmark tests inject fakes and never load models; security tests use fake clocks and upload fixtures; deployment tests parse the Dockerfile, Compose stack and `.dockerignore` without a Docker daemon; config tests load `.env.example` and validate startup failures without touching secrets) and **105 passing** in `frontend/` (vitest: typed client, upload progress and API-key headers, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, parent expansion, evaluation, strategy benchmark, config wiring), the parent-child chunker and the API auth/rate-limit/upload-validation modules are at 100% coverage.
 
 ```bash
 # Full suite
@@ -316,8 +334,9 @@ is documented in [docs/EVALUATION.md](docs/EVALUATION.md); repeat it with
 - Hybrid retrieval (10.1) and cross-encoder reranking (10.2) are opt-in and use different score scales than dense cosine; recalibrate retrieval/grounding thresholds before enabling either. Reranking also downloads the cross-encoder model on first use. The Stage B A/B report is in [docs/EVALUATION.md](docs/EVALUATION.md).
 - Multi-query rewriting (10.3) is opt-in and does nothing until `query_rewrites` contains phrase alternatives. Fusion keeps the base retriever's max score, so thresholds stay meaningful. The committed Stage B comparison shows an MRR gain; real-corpus numbers require the benchmark CLI in [docs/EVALUATION.md](docs/EVALUATION.md).
 - Parent-child chunking (10.4) is opt-in via `chunker: parent_child`; automatic parent expansion is wired only for that strategy. Parent text is duplicated in each child's metadata, parents are sentence-aligned and non-overlapping, and a single sentence longer than the parent/child limit is kept intact. Parent expansion improves answer context but not ranking MRR, so it stays disabled by default. See [docs/EVALUATION.md](docs/EVALUATION.md).
-- The container stack (11.1) runs one API worker because the ingestion job registry is process-local; Chroma/upload/model-cache volumes are persistent, but a backup/restore drill and CI image publishing are still planned (11.4/11.6). Ports bind to localhost until authentication and rate limiting land (11.3).
-- Configuration is validated at startup (11.2), and `.env`/`.env.*` files are excluded from Git and the image build context. AIRAG needs no application credentials today; `API_KEY`/`SECRET_KEY` remain inactive placeholders until 11.3. Rotation guidance is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#secrets-and-rotation).
+- The container stack (11.1) runs one API worker because the ingestion job registry is process-local; Chroma/upload/model-cache volumes are persistent, but a backup/restore drill and CI image publishing are still planned (11.4/11.6). Ports bind to localhost because there is no TLS or CORS policy yet.
+- Configuration is validated at startup (11.2), and `.env`/`.env.*` files are excluded from Git and the image build context. `API_KEY` is active (required in production); `SECRET_KEY` remains reserved. Rotation guidance is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#secrets-and-rotation).
+- Authentication is a static API key, not user accounts or JWT sessions, and the fixed-window rate limiter is per process and keyed by peer IP. A reverse proxy must normalize client headers; multi-worker or horizontally scaled deployments need a shared limiter. Neither auth nor upload checks replace TLS, CORS or antivirus scanning.
 - API streaming responses are not exposed yet (`answer_stream()` exists in the service).
 
 ---

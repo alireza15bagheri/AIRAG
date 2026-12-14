@@ -14,7 +14,13 @@ from src.airag.api.errors import (
     error_payload,
     status_for_exception,
 )
-from src.airag.api.exceptions import APIError, ConflictError, ResourceNotFoundError
+from src.airag.api.exceptions import (
+    APIError,
+    AuthenticationError,
+    ConflictError,
+    RateLimitExceededError,
+    ResourceNotFoundError,
+)
 from src.airag.api.main import create_app
 from src.airag.config import Settings
 from src.airag.ingestion.exceptions import (
@@ -195,7 +201,9 @@ class TestErrorHandlers:
             (ChunkError("chunk failed"), 500),
             (PipelineError("pipe failed"), 500),
             (ResourceNotFoundError("missing", resource_id="x"), 404),
+            (AuthenticationError("no key"), 401),
             (ConflictError("busy"), 409),
+            (RateLimitExceededError("slow down"), 429),
             (APIError("api failed"), 500),
             (IngestionError("generic"), 500),
         ],
@@ -328,7 +336,9 @@ class TestStatusMapping:
         ("exc", "expected"),
         [
             (ResourceNotFoundError("missing", resource_id="x"), 404),
+            (AuthenticationError("no key"), 401),
             (ConflictError("busy"), 409),
+            (RateLimitExceededError("slow down"), 429),
             (APIError("api failed"), 500),
             (ValidationError("bad input"), 422),
             (UnsupportedFormatError("nope", source_path="x.bin"), 422),

@@ -24,7 +24,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from src.airag.api.exceptions import APIError, ConflictError, ResourceNotFoundError
+from src.airag.api.exceptions import (
+    APIError,
+    AuthenticationError,
+    ConflictError,
+    RateLimitExceededError,
+    ResourceNotFoundError,
+)
 from src.airag.ingestion.exceptions import (
     ChunkError,
     EmbeddingError,
@@ -47,7 +53,9 @@ logger = logging.getLogger(__name__)
 # Ordered most-specific first: the first isinstance() match wins.
 _STATUS_BY_TYPE: tuple[tuple[type[IngestionError], int], ...] = (
     (ResourceNotFoundError, 404),
+    (AuthenticationError, 401),
     (ConflictError, 409),
+    (RateLimitExceededError, 429),
     (ValidationError, 422),
     (UnsupportedFormatError, 422),
     (UnsupportedModeError, 400),

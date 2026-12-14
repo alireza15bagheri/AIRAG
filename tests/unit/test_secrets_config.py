@@ -77,6 +77,10 @@ class TestEnvExample:
         assert settings.chunk_strategy == "sentence_aware"
         assert settings.retrieval_strategy == "dense"
         assert settings.ollama_base_url == "http://localhost:11434"
+        assert settings.api_key is None
+        assert settings.rate_limit_enabled is True
+        assert settings.rate_limit_requests == 120
+        assert settings.rate_limit_window_seconds == 60
 
     def test_has_no_uncommented_secret_values(self) -> None:
         for line in _read(ENV_EXAMPLE).splitlines():
@@ -162,6 +166,13 @@ class TestStartupValidation:
             ({"ollama_top_p": 0}, "ollama_top_p"),
             ({"ollama_timeout": 0}, "ollama_timeout"),
             ({"ollama_keep_alive": ""}, "ollama_keep_alive"),
+            ({"api_key": ""}, "api_key"),
+            ({"api_key": "   "}, "api_key"),
+            ({"api_key": "bad key"}, "api_key"),
+            ({"api_key": 123}, "api_key"),
+            ({"rate_limit_requests": 0}, "rate_limit_requests"),
+            ({"rate_limit_window_seconds": 0}, "rate_limit_window_seconds"),
+            ({"rate_limit_enabled": "maybe"}, "rate_limit_enabled"),
         ],
     )
     def test_rejects_invalid_values(
@@ -173,7 +184,7 @@ class TestStartupValidation:
     @pytest.mark.parametrize(
         "overrides",
         [
-            {"app_env": "production", "debug": False},
+            {"app_env": "production", "debug": False, "api_key": "x" * 16},
             {"chunk_overlap": 0},
             {"similarity_threshold": 0.0},
             {"similarity_threshold": 1.0},
@@ -208,9 +219,11 @@ class TestStartupValidation:
             ollama_mode="CHAT",
             embedding_device="CUDA",
             allowed_extensions="pdf, .MD ,txt",
+            api_key="  production-key-1234567890  ",
         )
 
         assert settings.app_env == "production"
+        assert settings.api_key == "production-key-1234567890"
         assert settings.log_level == "DEBUG"
         assert settings.chunk_strategy == "sentence_aware"
         assert settings.retrieval_strategy == "hybrid"
@@ -254,3 +267,27 @@ class TestStartupValidation:
 
         with pytest.raises(PydanticValidationError, match="debug"):
             Settings(_env_file=env_file)
+
+    def test_production_requires_api_key(self) -> None:
+        with pytest.raises(PydanticValidationError, match="api_key is required"):
+            Settings(_env_file=None, app_env="production", debug=False)
+
+    def test_production_rejects_short_api_key(self) -> None:
+        with pytest.raises(PydanticValidationError, match="at least 16"):
+            Settings(
+                _env_file=None,
+                app_env="production",
+                debug=False,
+                api_key="too-short",
+            )
+
+    def test_production_accepts_a_full_api_key(self) -> None:
+        settings = Settings(
+            _env_file=None,
+            app_env="production",
+            debug=False,
+            api_key="x" * 16,
+        )
+
+        assert settings.api_key == "x" * 16
+        assert settings.app_env == "production"

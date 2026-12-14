@@ -39,6 +39,7 @@ from src.airag.api.schemas import (
     DocumentListResponse,
     JobResponse,
 )
+from src.airag.api.upload_validation import validate_upload_content
 from src.airag.ingestion.dlq import DeadLetterQueue
 from src.airag.ingestion.exceptions import PipelineError, UnsupportedFormatError, ValidationError
 
@@ -135,12 +136,8 @@ async def _stream_upload(upload: UploadFile, destination: Path, max_bytes: int) 
     return size
 
 
-def _remove_stored_file(stored_path: str, upload_dir: Path) -> bool:
-    """Delete a stored upload, refusing paths outside ``upload_dir``.
-
-    Returns ``True`` when a file was removed and ``False`` when it was already
-    gone. Filesystem failures surface as ``PipelineError`` (HTTP 500).
-    """
+def _resolve_stored_path(stored_path: str, upload_dir: Path) -> Path:
+    """Resolve a stored path and refuse anything outside ``upload_dir``."""
     path = Path(stored_path)
     try:
         resolved = path.resolve()
@@ -149,6 +146,17 @@ def _remove_stored_file(stored_path: str, upload_dir: Path) -> bool:
         raise PipelineError(f"Could not resolve stored upload path: {exc}") from exc
     if not resolved.is_relative_to(root):
         raise PipelineError(f"Refusing to delete file outside upload_dir: {path}")
+    return resolved
+
+
+def _remove_stored_file(stored_path: str, upload_dir: Path) -> bool:
+    """Delete a stored upload, refusing paths outside ``upload_dir``.
+
+    Returns ``True`` when a file was removed and ``False`` when it was already
+    gone. Filesystem failures surface as ``PipelineError`` (HTTP 500).
+    """
+    path = Path(stored_path)
+    resolved = _resolve_stored_path(stored_path, upload_dir)
     try:
         if not resolved.is_file():
             return False
@@ -234,6 +242,17 @@ async def upload_document(
     destination = upload_dir / _stored_name(safe_name)
     max_bytes = int(settings.max_file_size_mb) * 1024 * 1024
     size = await _stream_upload(file, destination, max_bytes)
+    try:
+        validate_upload_content(destination, extension)
+    except Exception:
+        # Never keep bytes that failed validation; they must not become a job.
+        try:
+            destination.unlink(missing_ok=True)
+        except OSError:
+            logger.exception(
+                "api.upload_cleanup_failed", extra={"upload_name": safe_name}
+            )
+        raise
 
     job_store = get_job_store(request)
     record = job_store.create(
@@ -247,7 +266,7 @@ async def upload_document(
     )
     logger.info(
         "api.document_uploaded",
-        extra={"job_id": record.job_id, "size_bytes": size, "filename": safe_name},
+        extra={"job_id": record.job_id, "size_bytes": size, "upload_name": safe_name},
     )
     return JobResponse.model_validate(record.to_dict())
 
@@ -314,8 +333,11 @@ async def delete_document(request: Request, job_id: str) -> DeleteDocumentRespon
         )
 
     settings = get_settings(request)
+    upload_dir = Path(settings.upload_dir)
+    # Refuse an out-of-root record before deleting any vectors or DLQ data.
+    _resolve_stored_path(job.stored_path, upload_dir)
     vectors_deleted = get_vector_store(request).delete_by_source(job.stored_path)
-    file_removed = _remove_stored_file(job.stored_path, Path(settings.upload_dir))
+    file_removed = _remove_stored_file(job.stored_path, upload_dir)
     dlq_removed = (
         DeadLetterQueue(settings.dlq_path).remove(job.stored_path)
         if settings.dlq_path

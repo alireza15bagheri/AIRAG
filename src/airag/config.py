@@ -87,6 +87,13 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: PortNumber = 8000
 
+    # API security (step 11.3). When set, every endpoint except /healthz and
+    # /readyz requires this key; production refuses to start without one.
+    api_key: str | None = None
+    rate_limit_enabled: bool = True
+    rate_limit_requests: PositiveInt = 120
+    rate_limit_window_seconds: PositiveInt = 60
+
     # Document processing
     # NoDecode keeps the raw string so the validator can accept both JSON
     # arrays and comma-separated values from .env files.
@@ -198,6 +205,18 @@ class Settings(BaseSettings):
         if not isinstance(value, str) or not value.strip():
             raise ValueError("dlq_path must be a non-empty string or null")
         return value.strip()
+
+    @field_validator("api_key", mode="before")
+    @classmethod
+    def _validate_api_key(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("api_key must be a non-empty string or null")
+        key = value.strip()
+        if any(ord(char) <= 32 or ord(char) == 127 for char in key):
+            raise ValueError("api_key must not contain whitespace or control characters")
+        return key
 
     @field_validator("app_env", mode="before")
     @classmethod
@@ -336,6 +355,13 @@ class Settings(BaseSettings):
             )
         if self.app_env == "production" and self.debug:
             raise ValueError("debug must be false when app_env is production")
+        if self.app_env == "production":
+            if not self.api_key:
+                raise ValueError("api_key is required when app_env is production")
+            if len(self.api_key) < 16:
+                raise ValueError(
+                    "api_key must be at least 16 characters when app_env is production"
+                )
         return self
 
 

@@ -202,6 +202,7 @@ class TestCompose:
 
         assert env["APP_ENV"] == "production"
         assert env["DEBUG"] == "false"
+        assert env["API_KEY"] == "${API_KEY:?Set API_KEY in .env (see .env.example)}"
         assert env["HOST"] == "0.0.0.0"
         assert env["PORT"] == "8000"
         assert env["UPLOAD_DIR"] == "/data/uploads"
@@ -264,23 +265,17 @@ class TestCompose:
         assert airag["healthcheck"]["start_period"] == "20s"
         assert "/healthz" in " ".join(airag["healthcheck"]["test"])
 
-    def test_compose_does_not_hardcode_credentials(self) -> None:
+    def test_compose_requires_a_key_without_hardcoding_credentials(self) -> None:
         compose = _compose()
-        sensitive = {
-            "API_KEY",
-            "SECRET_KEY",
-            "PASSWORD",
-            "OPENAI_API_KEY",
-            "ANTHROPIC_API_KEY",
-            "COHERE_API_KEY",
-        }
         environment = compose["services"]["airag"]["environment"]
+        other_secrets = {"SECRET_KEY", "PASSWORD", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"}
 
-        assert not sensitive & set(environment)
+        assert environment["API_KEY"].startswith("${API_KEY:?")
+        assert not other_secrets & set(environment)
         text = _read(COMPOSE_FILE).lower()
         assert "secret_key:" not in text
         assert "password:" not in text
-        assert "api_key:" not in text
+        assert not re.search(r'api_key:\s*"(?!\$\{)', text)
 
 
 class TestDockerignore:
@@ -328,6 +323,9 @@ class TestDeploymentDocumentation:
         assert "OLLAMA_IMAGE_TAG" in text
         assert "AIRAG_IMAGE_TAG" in text
         assert "TORCH_VERSION" in text
+        assert "API_KEY" in text
+        assert "RATE_LIMIT_REQUESTS" in text
+        assert "RATE_LIMIT_WINDOW_SECONDS" in text
 
     def test_dev_requirements_pin_the_test_tooling(self) -> None:
         text = _read(REQUIREMENTS_DEV)
