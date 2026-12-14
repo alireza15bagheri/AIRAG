@@ -3,7 +3,7 @@
 > **A Retrieval-Augmented Generation application built as a structured learning journey.**
 > A portfolio-quality RAG system and a comprehensive educational resource for understanding modern RAG pipelines.
 
-**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG, 10.1-10.5) ✅ **Complete** · Stage G / Phase 11 (Production readiness) 🔄 **In progress** - 11.1 multi-stage Dockerfile + Compose ✅ · **Next:** Phase 11.2 secrets/config.
+**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG, 10.1-10.5) ✅ **Complete** · Stage G / Phase 11 (Production readiness) 🔄 **In progress** - 11.1 multi-stage Dockerfile + Compose ✅ · 11.2 secrets/config + startup validation ✅ · **Next:** Phase 11.3 security.
 
 ---
 
@@ -124,6 +124,8 @@ pip install -r requirements.txt
 cp .env.example .env            # then edit .env
 ```
 
+> `.env.example` is complete and tested to load as-is. `.env` is gitignored; invalid values stop startup with a field-specific error, complex values use JSON syntax, and `APP_ENV=production` requires `DEBUG=false`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#startup-validation) and [secrets and rotation](docs/DEPLOYMENT.md#secrets-and-rotation).
+>
 > `PYTHONPATH=src` is required when running from the repo root unless the package is installed with `pip install -e .`.
 
 ### Run the API
@@ -253,9 +255,9 @@ airag/
 | 8 | FastAPI RAG API (8.1-8.6) | ✅ Complete |
 | 9 | React frontend (9.1-9.5) | ✅ Complete |
 | 10 | Advanced RAG (10.1-10.5) | ✅ Complete |
-| 11 | Production readiness (11.1-11.7) | 🔄 In progress (11.1 complete) |
+| 11 | Production readiness (11.1-11.7) | 🔄 In progress (11.1-11.2 complete) |
 
-**Next step:** 11.2 - Secrets/config: complete `.env.example`, validate `Settings` at startup and document credential rotation (no secrets in Git).
+**Next step:** 11.3 - Security: upload magic-byte validation, path-traversal checks, authentication and rate limiting.
 
 The full step-by-step plan, stage execution status and design decisions live in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -266,7 +268,7 @@ The full step-by-step plan, stage execution status and design decisions live in 
 | Document | Purpose |
 |----------|---------|
 | [ROADMAP.md](docs/ROADMAP.md) | Detailed phase roadmap, stage status, decision log |
-| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker image stages, Compose stack, volumes, operations and troubleshooting |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker image stages, Compose stack, configuration, secrets/rotation, volumes and troubleshooting |
 | [EVALUATION.md](docs/EVALUATION.md) | Stage B baseline vs. advanced-strategy A/B report |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, data flows, component diagrams |
 | [LEARNING_ROADMAP.md](docs/LEARNING_ROADMAP.md) | Step-by-step learning path with exercises |
@@ -283,7 +285,7 @@ The full step-by-step plan, stage execution status and design decisions live in 
 | Integration | Service interactions, API endpoints (TestClient + `httpx.ASGITransport`) | `pytest`, `httpx` |
 | E2E | Full pipeline (planned) | `pytest`, fixtures |
 
-Current snapshot: **1804 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker/rewriter/parent-child/benchmark tests inject fakes and never load models; deployment tests parse the Dockerfile, Compose stack and `.dockerignore` without a Docker daemon) and **101 passing** in `frontend/` (vitest: typed client, upload progress, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, parent expansion, evaluation, strategy benchmark, config wiring) and the parent-child chunker are at 100% coverage.
+Current snapshot: **1856 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker/rewriter/parent-child/benchmark tests inject fakes and never load models; deployment tests parse the Dockerfile, Compose stack and `.dockerignore` without a Docker daemon; config tests load `.env.example` and validate startup failures without touching secrets) and **101 passing** in `frontend/` (vitest: typed client, upload progress, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, parent expansion, evaluation, strategy benchmark, config wiring) and the parent-child chunker are at 100% coverage.
 
 ```bash
 # Full suite
@@ -315,6 +317,7 @@ is documented in [docs/EVALUATION.md](docs/EVALUATION.md); repeat it with
 - Multi-query rewriting (10.3) is opt-in and does nothing until `query_rewrites` contains phrase alternatives. Fusion keeps the base retriever's max score, so thresholds stay meaningful. The committed Stage B comparison shows an MRR gain; real-corpus numbers require the benchmark CLI in [docs/EVALUATION.md](docs/EVALUATION.md).
 - Parent-child chunking (10.4) is opt-in via `chunker: parent_child`; automatic parent expansion is wired only for that strategy. Parent text is duplicated in each child's metadata, parents are sentence-aligned and non-overlapping, and a single sentence longer than the parent/child limit is kept intact. Parent expansion improves answer context but not ranking MRR, so it stays disabled by default. See [docs/EVALUATION.md](docs/EVALUATION.md).
 - The container stack (11.1) runs one API worker because the ingestion job registry is process-local; Chroma/upload/model-cache volumes are persistent, but a backup/restore drill and CI image publishing are still planned (11.4/11.6). Ports bind to localhost until authentication and rate limiting land (11.3).
+- Configuration is validated at startup (11.2), and `.env`/`.env.*` files are excluded from Git and the image build context. AIRAG needs no application credentials today; `API_KEY`/`SECRET_KEY` remain inactive placeholders until 11.3. Rotation guidance is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#secrets-and-rotation).
 - API streaming responses are not exposed yet (`answer_stream()` exists in the service).
 
 ---

@@ -97,7 +97,59 @@ Compose layers configuration in this order (highest priority first):
 
 `OLLAMA_BASE_URL` is intentionally fixed to the compose service DNS name; do
 not point it at `localhost` from inside the API container. Set
-`AIRAIG_HOST_PORT` or `OLLAMA_HOST_PORT` in `.env` to change the host ports.
+`AIRAG_HOST_PORT` or `OLLAMA_HOST_PORT` in `.env` to change the host ports.
+
+### Startup validation
+
+`Settings` is a `pydantic-settings` model, and every setting is validated when
+the process starts. A bad `.env` or process variable stops the API with a
+field-specific error instead of failing on the first request:
+
+- ports must be in `1..65535`; upload and chunk sizes must be positive;
+- `chunk_overlap` must be smaller than `chunk_size`;
+- `parent_chunk_size` must exceed `chunk_size` for `parent_child` chunking;
+- retrieval, chunking, distance and Ollama mode values must be supported;
+- hybrid weights cannot both be zero; similarity and sampling values are
+  range-checked;
+- `ollama_base_url` must be an `http://` or `https://` URL;
+- `APP_ENV=production` requires `DEBUG=false`.
+
+Complex `.env` values use JSON syntax, for example
+`ALLOWED_EXTENSIONS=["pdf", "docx", "md", "txt"]` and
+`QUERY_EXPANSION={"faq": "frequently asked questions"}`.
+`ALLOWED_EXTENSIONS` also accepts a comma-separated list
+(`pdf,docx,md,txt`). The committed `.env.example` is tested to load as-is;
+copy it and edit locally.
+
+### Secrets and rotation
+
+AIRAG currently needs **no application credentials**: Ollama is reached on the
+private Compose network or localhost, and ChromaDB is an embedded local store.
+The API has no authentication yet (Phase 11.3), so `API_KEY` and `SECRET_KEY` in
+`.env.example` are commented placeholders and are not read by `Settings`.
+
+| Credential | Current use | Storage | Rotation |
+|------------|-------------|---------|----------|
+| `API_KEY` / `SECRET_KEY` | Reserved for 11.3 authentication; inactive | None committed | Not applicable until 11.3 |
+| `HF_TOKEN` | Optional, only for gated Hugging Face models | Local `.env` or orchestrator secret store | Revoke the old token at Hugging Face, issue a new one, update `.env`, restart |
+| Ollama / ChromaDB | No credentials | N/A | N/A |
+
+Rules:
+
+- Copy `.env.example` to `.env`; `.gitignore` excludes `.env` and every
+  `.env.*` variant except `.env.example`, and `.dockerignore` keeps them out of
+  the image build context.
+- Never put credentials in `docker-compose.yml`, the `Dockerfile`, image
+  layers, committed config files or shell history. Use a secret store or the
+  optional local `.env` only.
+- To rotate a credential: issue the replacement at the provider, update `.env`
+  or the secret store, recreate the API (`docker compose up -d --force-recreate
+  airag`), verify `/healthz`, `/readyz` and one real query, then revoke the old
+  credential. Record the rotation date, never the secret value.
+- If a secret is committed or logged: revoke it immediately, rotate it, purge
+  it from Git history with a tool such as `git filter-repo`, force-push with
+  coordination, and audit provider usage. Removing it from the latest commit
+  alone is not enough.
 
 ### Volumes
 
@@ -118,7 +170,8 @@ first.
 - Both published ports bind to `127.0.0.1`, not all interfaces.
 - The API drops all Linux capabilities and runs as UID 10001; both services
   enable `no-new-privileges`.
-- No secrets are baked into the image; `.env` is excluded by `.dockerignore`.
+- No secrets are baked into the image; `.env` and `.env.*` are excluded by
+  `.dockerignore` (only `.env.example` is kept).
 - The API remains a localhost development service until Phase 11.3 adds
   authentication, upload hardening and rate limiting. Do not publish it.
 
@@ -131,7 +184,7 @@ first.
 | `airag` restarts or is unhealthy | `docker compose logs airag`; verify `/healthz` and that `/data` is writable |
 | Answers fail with an Ollama error | Pull the configured model: `docker compose exec ollama ollama pull llama3.2:3b` |
 | `readyz` returns 503 | Check the JSON checks array; usually an empty app/chroma setting or a bad upload path |
-| Port already allocated | Set `AIRAIG_HOST_PORT` / `OLLAMA_HOST_PORT` in `.env` and re-run `docker compose up -d` |
+| Port already allocated | Set `AIRAG_HOST_PORT` / `OLLAMA_HOST_PORT` in `.env` and re-run `docker compose up -d` |
 | Build is slow or runs out of disk | The ML wheels are large; prune unused images/volumes and rebuild with `--no-cache` only when necessary |
 | Permission denied under `/data` | Use the named volumes, or chown bind mounts to `10001:10001` |
 | Model download repeats after `down -v` | `down -v` deletes the `hf-cache` and `ollama-data` volumes by design |
@@ -145,7 +198,8 @@ first.
 - No backup/restore procedure or restore drill is committed yet; Phase 11.4
   adds the ChromaDB backup workflow.
 - No authentication, CORS policy, rate limiting or magic-byte upload validation
-  yet; Phase 11.2-11.3 own those items.
+  yet; Phase 11.3 owns those items. Configuration and secret hygiene are
+  handled by Phase 11.2.
 - The frontend is still run separately with Vite (`cd frontend && npm run dev`);
   the container serves the API only.
 - The image is built for the host architecture; multi-arch manifests and CI

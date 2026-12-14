@@ -110,8 +110,11 @@ class TestCreateApp:
     def test_rejects_invalid_settings(
         self, tmp_path: Path, field: str, value: object, message: str
     ) -> None:
+        settings = make_settings(tmp_path)
+        object.__setattr__(settings, field, value)
+
         with pytest.raises(ValidationError, match=message):
-            create_app(make_settings(tmp_path, **{field: value}))
+            create_app(settings)
 
 
 class TestHealthEndpoints:

@@ -38,7 +38,7 @@
 - [x] `ExtractedDocument` / `LoadResult` models with SHA-256 content hash and timestamps
 - [x] Recursive directory ingestion service with content deduplication
 - [x] CLI: `python -m src.airag.ingestion.cli {directory,files,extensions,ingest}`
-- [x] Unit tests/integration tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, chunking (fixed, sentence, semantic, parent-child), retrieval (base, Chroma, preprocessing, evaluation, config wiring, metadata filters, BM25, hybrid fusion, cross-encoder reranking, multi-query rewriting/cache, parent expansion, strategy benchmark/A-B reports, Stage B A/B benchmarks), generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate + generation service), API app factory/health/errors, document upload/list/delete/jobs/DLQ/query/ASGI and container deployment invariants (1804 passing, 1 skipped)
+- [x] Unit tests/integration tests for loaders, factory, models, service, CLI, exceptions, logging, metrics, DLQ, chunking (fixed, sentence, semantic, parent-child), retrieval (base, Chroma, preprocessing, evaluation, config wiring, metadata filters, BM25, hybrid fusion, cross-encoder reranking, multi-query rewriting/cache, parent expansion, strategy benchmark/A-B reports, Stage B A/B benchmarks), generation (Ollama client/config/factory + prompt/citation templates + context assembler + grounding gate + generation service), API app factory/health/errors, document upload/list/delete/jobs/DLQ/query/ASGI, startup configuration/secrets and container deployment invariants (1856 passing, 1 skipped)
 - [x] Chunking contract (step 2.3.1: `Chunker` / `ChunkConfig` / `Chunk`)
 - [x] Fixed-size chunking (step 2.3.2: char/token aware, page-preserving)
 - [x] Sentence-aware chunking (step 2.3.3: boundaries, abbreviations, overlap)
@@ -117,11 +117,11 @@
 - Baseline vs. each strategy A/B report ✅ (10.5)
 - Agentic RAG patterns (optional, deferred)
 
-### Phase 11 – Production Readiness 🔄 *(Stage G in progress; 11.1 complete)*
+### Phase 11 – Production Readiness 🔄 *(Stage G in progress; 11.1-11.2 complete)*
 - Multi-stage Docker builds ✅ (11.1: builder/test/runtime, non-root, healthchecks)
 - Docker Compose stack for API + Ollama + persistent Chroma/uploads/cache volumes ✅ (11.1)
 - Structured logging (structlog)
-- Configuration management (pydantic-settings)
+- Configuration management and startup validation ✅ (11.2: pydantic-settings, complete `.env.example`, secret hygiene and rotation docs)
 - Security (input validation, rate limiting)
 - Monitoring (Prometheus/Grafana hooks)
 - Deployment documentation (container guide ✅; final runbooks in 11.7)
@@ -260,12 +260,12 @@ ruff gate currently has pre-existing debt in `test_pdf.py` and a few loader file
 - [x] Idempotent: re-ingest same dir → 0 new chunks (orchestration test + live ChromaDB smoke)
 - [x] Resume: interrupt between documents → restart completes (per-document checkpoint, two-run smoke)
 - [ ] Observability: JSON logs, Prometheus metrics exposed
-- [x] Coverage ≥85% unit (current: 99% ingestion, 100% API/vector-store/retrieval/generation/config/prompts/context/grounding/service, 1804 tests)
+- [x] Coverage ≥85% unit (current: 99% ingestion, 100% API/vector-store/retrieval/generation/config/prompts/context/grounding/service, 1856 tests)
 - [ ] Documentation: `docs/INGESTION.md` with config examples
 
-### Next step: Stage G → 11.2 Secrets/config
+### Next step: Stage G → 11.3 Security
 
-Step 11.1 is complete. Next, finish the configuration layer: make `.env.example` complete, validate `Settings` at startup, keep all credentials out of Git and document rotation. Then continue with 11.3 security, 11.4 reliability, 11.5 performance, 11.6 CI/CD and 11.7 documentation.
+Steps 11.1 (container baseline) and 11.2 (configuration/secrets) are complete. Next, harden uploads and the HTTP surface: magic-byte validation, path-traversal checks, authentication and rate limiting. Then continue with 11.4 reliability, 11.5 performance, 11.6 CI/CD and 11.7 documentation.
 
 
 ---
@@ -277,11 +277,11 @@ Step 11.1 is complete. Next, finish the configuration layer: make `.env.example`
 
 ✅ Completed · 🔄 Partially implemented / in progress · 📋 Planned · 🚫 Missing / not defined · ⚠️ Needs improvement
 
-### Verified current state (2026-12-13)
+### Verified current state (2026-12-14)
 
-- Last committed snapshot: `aa13b57 feat(retrieval): add strategy benchmark and A/B evaluation report (step 10.5)`; step 11.1 (container baseline) is implemented in this working tree and ready to commit.
-- Tests: **1804 passing, 1 skipped** (Python) and **101 passing** (frontend vitest); API **100%**, vector store **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** and strategy benchmark **100%** coverage; scoped ruff and mypy clean on touched files.
-- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**`, `src/airag/generation/**` and `src/airag/api/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()` (dense default, opt-in BM25 + dense fusion with metadata filters, opt-in cached multi-query rewriting, opt-in cross-encoder reranking with injectable rewriter/scorer, and automatic parent expansion when `chunker: parent_child`), `retrieval/benchmark.py` compares baseline vs. each strategy, and the Stage B results are recorded in `docs/EVALUATION.md`; generation via `create_ollama_client()`, and the Stage D API now exposes the app factory, health/readiness probes, error envelopes, multipart document upload with background ingestion job records, job/DLQ listing, document deletion with vector cleanup and a grounded query endpoint; the frontend provides the complete Stage E UI: ingestion dashboard, grounded chat, browser-persisted conversation history and accessible loading/error/empty states (9.1-9.5). Step 11.1 adds a three-stage `Dockerfile` (builder/test/runtime), a non-root UID 10001 runtime with `/healthz` healthchecks, `docker-compose.yml` for API + Ollama with persistent Chroma/uploads/DLQ/model-cache volumes, `.dockerignore`, pinned test tooling (`requirements-dev.txt`) and `docs/DEPLOYMENT.md`; model-free deployment tests parse each contract.
+- Last committed snapshot: `467c14e feat(deploy): add multi-stage Dockerfile and compose stack (step 11.1)`; step 11.2 (configuration/secrets) is implemented in this working tree and ready to commit.
+- Tests: **1856 passing, 1 skipped** (Python) and **101 passing** (frontend vitest); API **100%**, vector store **100%**, generation **100%** and ingestion 99%, retrieval/config **100%** and strategy benchmark **100%** coverage; scoped ruff and mypy clean on touched files.
+- Production code exists in `src/airag/config.py`, `src/airag/ingestion/**`, `src/airag/retrieval/**`, `src/airag/generation/**` and `src/airag/api/**`; labelled fixtures live in `tests/fixtures/queries.jsonl`. Retrieval is config-wired via `create_retriever()` (dense default, opt-in BM25 + dense fusion with metadata filters, opt-in cached multi-query rewriting, opt-in cross-encoder reranking with injectable rewriter/scorer, and automatic parent expansion when `chunker: parent_child`), `retrieval/benchmark.py` compares baseline vs. each strategy, and the Stage B results are recorded in `docs/EVALUATION.md`; generation via `create_ollama_client()`, and the Stage D API now exposes the app factory, health/readiness probes, error envelopes, multipart document upload with background ingestion job records, job/DLQ listing, document deletion with vector cleanup and a grounded query endpoint; the frontend provides the complete Stage E UI: ingestion dashboard, grounded chat, browser-persisted conversation history and accessible loading/error/empty states (9.1-9.5). Step 11.1 adds a three-stage `Dockerfile` (builder/test/runtime), a non-root UID 10001 runtime with `/healthz` healthchecks, `docker-compose.yml` for API + Ollama with persistent Chroma/uploads/DLQ/model-cache volumes, `.dockerignore`, pinned test tooling (`requirements-dev.txt`) and `docs/DEPLOYMENT.md`; model-free deployment tests parse each contract. Step 11.2 adds pydantic-settings constraints and cross-field validators for every environment setting, a complete and loadable `.env.example`, `.env`/`.env.*` exclusions in Git and the Docker build context, startup revalidation for injected settings, and deployment docs covering secret inventory, storage and rotation; model-free config tests cover the template, invalid startup values and secret hygiene.
 - `demo/session_1_*.py` are learning scripts with model-free self-tests; they are not production services.
 - `docs/ARCHITECTURE.md`, `DECISIONS.md`, `LEARNING_ROADMAP.md`, `RAG_CONCEPTS.md` contain substantial drafts (1,210 lines total), not placeholders. `docs/DEVELOPMENT_LOG.md` and `docs/API.md` do not exist.
 
@@ -293,7 +293,7 @@ Step 11.1 is complete. Next, finish the configuration layer: make `.env.example`
 | ✅ Completed | API (Stage D, 8.1-8.6) | App factory/health/readiness/error wiring, document upload with background jobs, document/job/DLQ listing + delete, grounded query endpoint, finalized error-status mapping and ASGI/OpenAPI integration tests |
 | ✅ Completed | Frontend (Stage E, 9.1-9.5) | Ingestion dashboard, grounded chat with clickable citation previews, persisted conversation history and accessible loading/error/empty states are implemented; Stage E is complete |
 | ✅ Completed | Advanced RAG (Stage F, 10.1-10.5) | BM25 + dense hybrid retrieval, opt-in cross-encoder reranking, opt-in cached multi-query rewriting, opt-in parent-child chunking with automatic parent expansion and a strategy benchmark/A-B report are implemented and config-wired; Stage B results and opt-in rationale are in `docs/EVALUATION.md` |
-| 🔄 In progress | Production readiness (Phase 11.1) | Multi-stage Docker image, Compose stack, non-root runtime, healthchecks and deployment guide are implemented; secrets/config, security, reliability, performance, CI/CD and final runbooks remain (11.2-11.7) |
+| 🔄 In progress | Production readiness (Phase 11.1-11.2) | Multi-stage Docker image, Compose stack, non-root runtime, healthchecks, startup-validated configuration, complete `.env.example`, secret hygiene and deployment/rotation docs are implemented; security, reliability, performance, CI/CD and final runbooks remain (11.3-11.7) |
 | 🚫 Missing | `docs/INGESTION.md`, `docs/API.md`, `docs/DEVELOPMENT_LOG.md`, `LICENSE`, `.github/` CI, `scripts/`, E2E tests | Verified by file listing |
 | ⚠️ Needs improvement | Whole-tree ruff debt, stale README statuses, duplicate chunk-size settings, model-download strategy, empty `src/airag/core/`, stray `pyproject.toml.bak` | See [Appendix C](#appendix-c-known-issues-risks-and-technical-debt) |
 
@@ -307,7 +307,7 @@ Step 11.1 is complete. Next, finish the configuration layer: make `.env.example`
 | D | 8 | FastAPI REST API exposing ingestion + Q&A | A–C | ✅ Completed (8.1-8.6) |
 | E | 9 | React frontend | D | ✅ Completed (9.1-9.5) |
 | F | 10 | Advanced RAG (hybrid, rerank, rewrite, parent-child) | B–D + evaluation harness | ✅ Completed (10.1-10.5) |
-| G | 11 | Production readiness (security, deploy, ops, docs) | A–E | 🔄 In progress (11.1 complete) |
+| G | 11 | Production readiness (security, deploy, ops, docs) | A–E | 🔄 In progress (11.1-11.2 complete) |
 
 Cross-cutting work (documentation, integration/E2E tests, CI) advances with every stage; it is not deferred to the end.
 
@@ -448,7 +448,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 
 **Implementation tasks**
 - [x] 11.1 Multi-stage `Dockerfile` (build/test/runtime), `docker-compose.yml` for app + Chroma volume + Ollama, non-root user, healthchecks.
-- [ ] 11.2 Secrets/config: `.env.example` complete; `pydantic-settings` validation at startup; no credentials in Git; document rotation.
+- [x] 11.2 Secrets/config: `.env.example` complete and loadable; `pydantic-settings` constraints/validators run at startup and on injected settings; `.env`/`.env.*` excluded from Git and Docker builds; credential inventory and rotation documented in `docs/DEPLOYMENT.md`.
 - [ ] 11.3 Security: upload validation (extension allowlist, magic bytes, size cap), path-traversal checks, API-key/JWT auth, rate limiting.
 - [ ] 11.4 Reliability: retries/backoff on external calls, DLQ replay, checkpoint backup/restore, ChromaDB backup procedure and restore drill.
 - [ ] 11.5 Performance: verify embedding batch/cache settings, async API paths, p95 targets recorded in `docs/PERFORMANCE.md`.
@@ -462,7 +462,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 ### Production-readiness checklist
 
 - [ ] Application starts from a clean checkout via documented commands; `/healthz` and `/readyz` return 200.
-- [ ] No secrets or credentials in the repository; configuration validated at startup.
+- [x] No secrets or credentials in the repository; configuration validated at startup.
 - [ ] Uploads validated by extension, magic bytes and size; path traversal rejected.
 - [ ] Authentication and rate limiting enabled on all non-health endpoints.
 - [ ] JSON logs with correlation IDs from Stage A; metrics endpoint exposes files/chunks/latency.
@@ -505,6 +505,7 @@ Cross-cutting work (documentation, integration/E2E tests, CI) advances with ever
 29. **Done -> Stage F / 10.4 parent-child chunking:** added `ingestion/chunking/parent_child.py` (`ParentChildChunker` emitting sentence-aware child chunks with parent text/span metadata) and `retrieval/parent_child.py` (`ParentExpandingRetriever` deduplicating children by parent before prompt assembly), factory/config/env/CLI wiring (`chunker: parent_child`, `parent_chunk_size`, `parent_candidate_multiplier`) and exports; opt-in and model-free, with child-level scores and thresholds preserved; 80 new tests (1711 total, 1 skipped), parent-child chunker, retrieval and config at 100% coverage. Next: 10.5 evaluation report.
 30. **Done -> Stage F / 10.5 evaluation report:** added `retrieval/benchmark.py` (`BenchmarkReport`/`StrategyReport`, injectable `compare_retrievers`/`compare_configs`, text/JSON/Markdown output and a config-driven CLI), lazy package exports, `config/benchmark/*.yaml` overlays and `docs/EVALUATION.md`; the deterministic Stage B comparison records +0.167 MRR for hybrid, reranking and multi-query, neutral MRR for parent-child, and keeps dense as the default pending threshold calibration; 66 new tests (1777 total, 1 skipped), benchmark module at 100% coverage. Stage F complete. Next: Stage G / 11.1 multi-stage Dockerfile.
 31. **Done -> Stage G / 11.1 container baseline:** added a three-stage `Dockerfile` (`builder` → `test` → `runtime`), a CPU-torch builder, pinned test tooling in `requirements-dev.txt`, a non-root UID/GID 10001 runtime with `/healthz` healthchecks and single-worker uvicorn, `docker-compose.yml` for the API + Ollama with persistent Chroma/uploads/DLQ/HF/Ollama volumes and localhost-only ports, `.dockerignore`, `.env.example` Compose overrides and `docs/DEPLOYMENT.md`; 27 deployment-contract tests (1804 total, 1 skipped) parse the artifacts without a Docker daemon. Next: Stage G / 11.2 secrets/config.
+32. **Done -> Stage G / 11.2 configuration/secrets:** added field and cross-field validation to `Settings` (port range, chunk size/overlap, parent-child sizing, strategy/distance/mode choices, hybrid weights, thresholds, URLs, booleans, `APP_ENV=production` requires `DEBUG=false`), startup revalidation for injected/mutated settings with field-specific errors, a complete `.env.example` that loads as-is (JSON or comma-separated `ALLOWED_EXTENSIONS` via the `NoDecode` marker, raising the `pydantic-settings` floor to 2.7), `.env`/`.env.*` exclusions with a `.env.example` negation in both `.gitignore` and `.dockerignore`, `APP_ENV` support, the `AIRAG_IMAGE_TAG` typo fix, and deployment docs with a credential inventory and rotation procedure; 52 new model-free tests (1856 total, 1 skipped). Next: Stage G / 11.3 security.
 
 > **Sequencing rule:** Stage F advanced RAG only after the Stage B evaluation harness exists; Stage G production readiness alongside D/E and before any real deployment.
 
@@ -865,7 +866,7 @@ Chronological record of the resolved design decisions for each implemented step.
 
 ### Phase 2 Deliverables Summary
 
-Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)** in the main body for step IDs, output files and coverage targets. Stages B–F are complete; Stage G / 11.1 (container baseline) is complete and the next step is 11.2 secrets/config.
+Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authoritative)** in the main body for step IDs, output files and coverage targets. Stages B–F are complete; Stage G / 11.1 (container baseline) and 11.2 (configuration/secrets) are complete and the next step is 11.3 security.
 
 | Deliverable | Status |
 |-------------|--------|
@@ -916,7 +917,7 @@ Status snapshot only — see **Phase 2 – Detailed Implementation Plan (authori
 | 10.3: cached rule-based query rewriting and max-score multi-query fusion behind an opt-in flag | ✅ |
 | 10.4: parent-child chunking with parent metadata and automatic parent expansion behind an opt-in flag | ✅ |
 | 10.5: baseline vs. hybrid/reranking/multi-query/parent-child A/B report and config-driven benchmark CLI | ✅ |
-| Unit tests (1804 passing, 1 skipped; 99% ingestion and 100% API, vector store, retrieval, generation, prompts, context, grounding, service & config coverage) | ✅ |
+| Unit tests (1856 passing, 1 skipped; 99% ingestion and 100% API, vector store, retrieval, generation, prompts, context, grounding, service & config coverage) | ✅ |
 
 > Note: the written plan contains no step "2.5.5". The service and CLI were
 > implemented against the closest real plan items (2.5.1 / 2.5.2) and are

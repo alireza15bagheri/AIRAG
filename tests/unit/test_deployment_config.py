@@ -247,6 +247,12 @@ class TestCompose:
             assert service["ports"]
             assert all(str(port).startswith("127.0.0.1:") for port in service["ports"])
 
+    def test_api_and_ollama_host_port_variables_are_documented(self) -> None:
+        services = _compose()["services"]
+
+        assert "${AIRAG_HOST_PORT:-8000}:8000" in services["airag"]["ports"][0]
+        assert "${OLLAMA_HOST_PORT:-11434}:11434" in services["ollama"]["ports"][0]
+
     def test_api_runs_with_restart_and_security_hardening(self) -> None:
         airag = _compose()["services"]["airag"]
 
@@ -320,7 +326,7 @@ class TestDeploymentDocumentation:
         assert "AIRAG_HOST_PORT" in text
         assert "OLLAMA_HOST_PORT" in text
         assert "OLLAMA_IMAGE_TAG" in text
-        assert "AIRAIG_IMAGE_TAG" in text
+        assert "AIRAG_IMAGE_TAG" in text
         assert "TORCH_VERSION" in text
 
     def test_dev_requirements_pin_the_test_tooling(self) -> None:

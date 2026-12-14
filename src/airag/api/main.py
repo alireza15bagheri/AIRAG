@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request
+from pydantic import ValidationError as PydanticValidationError
 
 from src.airag.api.errors import register_exception_handlers
 from src.airag.api.jobs import JobStore
@@ -22,48 +23,21 @@ from src.airag.ingestion.logging import clear_correlation_id, get_correlation_id
 logger = logging.getLogger(__name__)
 
 
+def _format_settings_error(exc: PydanticValidationError) -> str:
+    """Render a compact, field-addressable message for startup failures."""
+    details = []
+    for error in exc.errors():
+        location = ".".join(str(part) for part in error["loc"])
+        details.append(f"{location}: {error['msg']}" if location else error["msg"])
+    return "Invalid settings: " + "; ".join(details)
+
+
 def _validate_settings(settings: Settings) -> None:
-    """Fail fast on obviously invalid runtime settings."""
-    if not isinstance(settings.app_name, str) or not settings.app_name.strip():
-        raise ValidationError("app_name must not be empty")
-    if not isinstance(settings.host, str) or not settings.host.strip():
-        raise ValidationError("host must not be empty")
-    if (
-        not isinstance(settings.port, int)
-        or isinstance(settings.port, bool)
-        or not (1 <= settings.port <= 65535)
-    ):
-        raise ValidationError("port must be an integer between 1 and 65535")
-    if not isinstance(settings.upload_dir, str) or not settings.upload_dir.strip():
-        raise ValidationError("upload_dir must not be empty")
-    if not isinstance(settings.chroma_persist_dir, str) or not settings.chroma_persist_dir.strip():
-        raise ValidationError("chroma_persist_dir must not be empty")
-    if (
-        not isinstance(settings.chroma_collection_name, str)
-        or not settings.chroma_collection_name.strip()
-    ):
-        raise ValidationError("chroma_collection_name must not be empty")
-    if not isinstance(settings.ollama_base_url, str) or not settings.ollama_base_url.startswith(
-        ("http://", "https://")
-    ):
-        raise ValidationError("ollama_base_url must start with http:// or https://")
-    extensions = settings.allowed_extensions
-    if (
-        not isinstance(extensions, (list, tuple))
-        or not extensions
-        or any(not isinstance(ext, str) or not ext.strip() for ext in extensions)
-    ):
-        raise ValidationError("allowed_extensions must be a non-empty list of extensions")
-    if (
-        not isinstance(settings.max_file_size_mb, int)
-        or isinstance(settings.max_file_size_mb, bool)
-        or settings.max_file_size_mb <= 0
-    ):
-        raise ValidationError("max_file_size_mb must be a positive integer")
-    if settings.dlq_path is not None and (
-        not isinstance(settings.dlq_path, str) or not settings.dlq_path.strip()
-    ):
-        raise ValidationError("dlq_path must be a non-empty string or None")
+    """Revalidate settings, including values mutated after construction."""
+    try:
+        Settings.model_validate(settings.model_dump())
+    except PydanticValidationError as exc:
+        raise ValidationError(_format_settings_error(exc)) from exc
 
 
 def _resolve_settings(settings: Settings | None = None) -> Settings:

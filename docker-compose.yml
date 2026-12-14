@@ -35,14 +35,14 @@ services:
       target: runtime
       args:
         TORCH_VERSION: ${TORCH_VERSION:-2.15.0}
-    image: airag:${AIRAIG_IMAGE_TAG:-local}
+    image: airag:${AIRAG_IMAGE_TAG:-local}
     init: true
     restart: unless-stopped
     depends_on:
       ollama:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${AIRAIG_HOST_PORT:-8000}:8000"
+      - "127.0.0.1:${AIRAG_HOST_PORT:-8000}:8000"
     # Optional: any value not set below is read from .env when it exists.
     # Entries in `environment` win over `env_file`.
     env_file:
