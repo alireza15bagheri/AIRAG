@@ -30,6 +30,25 @@ class ReadyResponse(BaseModel):
     checks: list[ReadinessCheck] = Field(default_factory=list)
 
 
+class HistogramStatsResponse(BaseModel):
+    """Summary statistics for one latency histogram, in seconds (step 11.5)."""
+
+    count: int
+    total: float
+    min: float
+    max: float
+    avg: float
+    p50: float
+    p95: float
+
+
+class MetricsResponse(BaseModel):
+    """In-process counters and latency histograms returned by ``GET /metrics``."""
+
+    counters: dict[str, int] = Field(default_factory=dict)
+    histograms: dict[str, HistogramStatsResponse] = Field(default_factory=dict)
+
+
 class JobResponse(BaseModel):
     """Ingestion job state returned by upload/status endpoints (8.2-8.3)."""
 

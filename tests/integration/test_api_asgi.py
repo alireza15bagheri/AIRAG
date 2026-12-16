@@ -200,6 +200,7 @@ class TestOpenAPIContract:
             ("/documents/{job_id}", "delete"),
             ("/jobs/{job_id}", "get"),
             ("/query", "post"),
+            ("/metrics", "get"),
         }
         actual = {
             (path, method)
@@ -239,6 +240,30 @@ class TestOpenAPIContract:
         }
         assert "CitationResponse" in schemas
         assert "RetrievalScoreResponse" in schemas
+
+    async def test_openapi_metrics_contract(self, tmp_path: Path) -> None:
+        async with asgi(make_app(tmp_path)) as client:
+            schema = (await client.get("/openapi.json")).json()
+
+        metrics = schema["paths"]["/metrics"]["get"]
+        assert metrics["tags"] == ["metrics"]
+        assert metrics["responses"]["200"]["content"]["application/json"]["schema"] == {
+            "$ref": "#/components/schemas/MetricsResponse"
+        }
+        schemas = schema["components"]["schemas"]
+        assert set(schemas["MetricsResponse"]["properties"]) == {
+            "counters",
+            "histograms",
+        }
+        assert set(schemas["HistogramStatsResponse"]["properties"]) == {
+            "count",
+            "total",
+            "min",
+            "max",
+            "avg",
+            "p50",
+            "p95",
+        }
 
     async def test_swagger_ui_is_served(self, tmp_path: Path) -> None:
         async with asgi(make_app(tmp_path)) as client:

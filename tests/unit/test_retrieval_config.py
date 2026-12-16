@@ -276,6 +276,7 @@ class TestFromSettings:
             chunk_overlap=20,
             embedding_model="mini",
             embedding_batch_size=8,
+            embedding_cache_size=512,
             embedding_max_retries=4,
             embedding_retry_backoff=0.25,
             embedding_max_retry_backoff=3.0,
@@ -309,6 +310,7 @@ class TestFromSettings:
         assert config.overlap == 20
         assert config.embedding_model == "mini"
         assert config.embedding_batch_size == 8
+        assert config.cache_size == 512
         assert config.embedding_max_retries == 4
         assert config.embedding_retry_backoff == 0.25
         assert config.embedding_max_retry_backoff == 3.0
@@ -345,6 +347,7 @@ class TestFromSettings:
 
         assert config.chunker == "fixed"
         assert config.retrieval_top_k == 5
+        assert config.cache_size == 1024
         assert config.max_query_tokens is None
         assert config.expansion_map == {}
         assert config.enable_multi_query is False

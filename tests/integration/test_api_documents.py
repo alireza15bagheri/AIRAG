@@ -717,7 +717,8 @@ class TestAppWiring:
     ) -> None:
         fake = FakePipeline()
         monkeypatch.setattr(
-            "src.airag.api.deps.build_ingestion_pipeline", lambda settings: fake
+            "src.airag.api.deps.build_ingestion_pipeline",
+            lambda settings, **kwargs: fake,
         )
         app = create_app(make_settings(tmp_path))
         client = TestClient(app)

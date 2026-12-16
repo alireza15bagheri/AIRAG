@@ -28,6 +28,7 @@ from src.airag.ingestion.metrics import (
     FILES_PROCESSED,
     FILES_SUCCEEDED,
     LOAD_SECONDS,
+    QUERY_SECONDS,
     STORE_SECONDS,
     HistogramStats,
     MetricsRegistry,
@@ -109,7 +110,9 @@ class TestMetricsRegistry:
             CHUNK_SECONDS,
             EMBED_SECONDS,
             STORE_SECONDS,
+            QUERY_SECONDS,
         }
+        assert snapshot["histograms"][QUERY_SECONDS]["p95"] == 0.0
         json.dumps(snapshot)
 
         registry.reset()

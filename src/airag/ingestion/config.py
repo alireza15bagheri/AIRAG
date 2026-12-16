@@ -342,6 +342,7 @@ class IngestionConfig:
             embedding_max_retry_backoff=float(
                 getattr(settings, "embedding_max_retry_backoff", 8.0)
             ),
+            cache_size=int(getattr(settings, "embedding_cache_size", 1024)),
             collection_name=str(
                 getattr(settings, "chroma_collection_name", "airag_chunks")
             ),
@@ -446,12 +447,18 @@ def load_config(
 
 
 def create_components(
-    config: IngestionConfig, metrics: Any | None = None
+    config: IngestionConfig,
+    metrics: Any | None = None,
+    *,
+    embedder: Any | None = None,
+    writer: Any | None = None,
 ) -> tuple[Any, Any]:
     """Build ``(chunker, embedding_pipeline)`` from validated settings.
 
     ``metrics`` is optional and defaults to a fresh registry inside the
-    embedding pipeline.
+    embedding pipeline. ``embedder`` and ``writer`` are optional injection
+    points for tests and deterministic performance benchmarks; otherwise they
+    are built from ``config``.
     """
     from src.airag.ingestion.chunking.base import ChunkConfig
     from src.airag.ingestion.chunking.fixed import FixedSizeChunker
@@ -468,14 +475,16 @@ def create_components(
         overlap=config.overlap,
         length_unit=cast(Any, config.length_unit),
     )
-    embedder = EmbeddingService(
-        model_name=config.embedding_model,
-        batch_size=config.embedding_batch_size,
-        cache_size=config.cache_size,
-        max_retries=config.embedding_max_retries,
-        retry_backoff=config.embedding_retry_backoff,
-        max_retry_backoff=config.embedding_max_retry_backoff,
-    )
+    resolved_embedder = embedder
+    if resolved_embedder is None:
+        resolved_embedder = EmbeddingService(
+            model_name=config.embedding_model,
+            batch_size=config.embedding_batch_size,
+            cache_size=config.cache_size,
+            max_retries=config.embedding_max_retries,
+            retry_backoff=config.embedding_retry_backoff,
+            max_retry_backoff=config.embedding_max_retry_backoff,
+        )
     if config.chunker == "fixed":
         chunker: Any = FixedSizeChunker(chunk_config)
     elif config.chunker == "sentence":
@@ -486,12 +495,16 @@ def create_components(
             parent_chunk_size=config.parent_chunk_size,
         )
     else:
-        chunker = SemanticChunker(chunk_config, embedder=embedder)
+        chunker = SemanticChunker(chunk_config, embedder=resolved_embedder)
 
-    writer = VectorStoreWriter(
-        collection_name=config.collection_name,
-        persist_directory=config.persist_directory,
-    )
+    resolved_writer = writer
+    if resolved_writer is None:
+        resolved_writer = VectorStoreWriter(
+            collection_name=config.collection_name,
+            persist_directory=config.persist_directory,
+        )
     return chunker, EmbeddingPipeline(
-        embedder, writer, metrics if metrics is not None else MetricsRegistry()
+        resolved_embedder,
+        resolved_writer,
+        metrics if metrics is not None else MetricsRegistry(),
     )

@@ -26,6 +26,7 @@ from src.airag.ingestion.exceptions import (
     LLMResponseError,
     ValidationError,
 )
+from src.airag.ingestion.metrics import QUERY_SECONDS, MetricsRegistry
 from src.airag.retrieval.base import RetrievalResult
 
 
@@ -314,3 +315,38 @@ class TestQueryEndpoint:
 
         assert "post" in schema["paths"]["/query"]
         assert schema["paths"]["/query"]["post"]["tags"] == ["query"]
+
+    def test_query_records_latency_metric(self, tmp_path: Path) -> None:
+        registry = MetricsRegistry()
+        app = create_app(
+            make_settings(tmp_path),
+            generation_service=FakeGenerationService(),
+            metrics=registry,
+        )
+        client = TestClient(app)
+
+        response = client.post("/query", json={"question": "What is RAG?"})
+
+        assert response.status_code == 200
+        stats = registry.histogram(QUERY_SECONDS)
+        assert stats.count == 1
+        assert stats.minimum >= 0.0
+        assert stats.p95 >= 0.0
+        metrics_payload = client.get("/metrics").json()
+        assert metrics_payload["histograms"][QUERY_SECONDS]["count"] == 1
+
+    def test_failed_query_still_records_latency_metric(self, tmp_path: Path) -> None:
+        registry = MetricsRegistry()
+        app = create_app(
+            make_settings(tmp_path),
+            generation_service=FakeGenerationService(
+                error=LLMConnectionError("down", endpoint="http://x")
+            ),
+            metrics=registry,
+        )
+        client = TestClient(app, raise_server_exceptions=False)
+
+        response = client.post("/query", json={"question": "What is RAG?"})
+
+        assert response.status_code == 503
+        assert registry.histogram(QUERY_SECONDS).count == 1

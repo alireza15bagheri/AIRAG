@@ -1,9 +1,10 @@
 """
-In-process metrics for ingestion runs (step 2.6.3).
+In-process metrics for ingestion and query paths (steps 2.6.3, 11.5).
 
 The registry is dependency-free and injectable: counters and latency histograms
-are held in memory and exposed through ``snapshot()`` for a future FastAPI
-endpoint. Pipelines own a registry instance, so each CLI run starts clean.
+are held in memory and exposed through ``snapshot()`` by the authenticated
+``GET /metrics`` endpoint. The API shares one registry between its lazily built
+ingestion pipeline and the query route; standalone CLI runs start clean.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ LOAD_SECONDS = "load_latency_seconds"
 CHUNK_SECONDS = "chunk_latency_seconds"
 EMBED_SECONDS = "embed_latency_seconds"
 STORE_SECONDS = "store_latency_seconds"
+QUERY_SECONDS = "query_latency_seconds"
 
 COUNTER_NAMES = (
     FILES_PROCESSED,
@@ -44,6 +46,7 @@ HISTOGRAM_NAMES = (
     CHUNK_SECONDS,
     EMBED_SECONDS,
     STORE_SECONDS,
+    QUERY_SECONDS,
 )
 
 
@@ -173,6 +176,7 @@ __all__ = [
     "FILES_SUCCEEDED",
     "HISTOGRAM_NAMES",
     "LOAD_SECONDS",
+    "QUERY_SECONDS",
     "STORE_SECONDS",
     "HistogramStats",
     "MetricsRegistry",

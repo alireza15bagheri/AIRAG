@@ -8,6 +8,8 @@ download, or real ChromaDB is required.
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -435,6 +437,81 @@ class TestAnswerStream:
         with pytest.raises(LLMConnectionError):
             async for _ in service.answer_stream("What is RAG?"):
                 pass
+
+
+class BlockingRetriever:
+    """Retriever that blocks in its worker thread until the test releases it."""
+
+    def __init__(self) -> None:
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.threads: list[int] = []
+
+    def retrieve(
+        self,
+        query: str,
+        top_k: int = 5,
+        *,
+        score_threshold: float | None = None,
+        where: dict[str, Any] | None = None,
+    ) -> list[RetrievalResult]:
+        self.threads.append(threading.get_ident())
+        self.started.set()
+        if not self.release.wait(timeout=5):
+            raise AssertionError("retrieval was not released by the event loop")
+        return [make_result()]
+
+
+async def wait_for_event(event: threading.Event) -> None:
+    """Poll a threading.Event without blocking the asyncio event loop."""
+    for _ in range(1000):
+        if event.is_set():
+            return
+        await asyncio.sleep(0.001)
+    raise AssertionError("event was not set")
+
+
+class TestAsyncOffload:
+    async def test_answer_runs_blocking_retrieval_off_the_event_loop(self) -> None:
+        loop_thread = threading.get_ident()
+        retriever = BlockingRetriever()
+        service, _, _ = make_service(retriever=retriever)  # type: ignore[arg-type]
+
+        task = asyncio.create_task(service.answer("What is RAG?"))
+        await wait_for_event(retriever.started)
+
+        # The event loop keeps running while retrieval is blocked in a worker.
+        for _ in range(3):
+            await asyncio.sleep(0)
+        assert not task.done()
+
+        retriever.release.set()
+        answer = await asyncio.wait_for(task, timeout=5)
+
+        assert answer.refused is False
+        assert answer.text == "It retrieves chunks first [guide.md, 2]."
+        assert retriever.threads
+        assert retriever.threads[0] != loop_thread
+
+    async def test_answer_stream_runs_blocking_retrieval_off_the_event_loop(
+        self,
+    ) -> None:
+        loop_thread = threading.get_ident()
+        retriever = BlockingRetriever()
+        service, _, _ = make_service(retriever=retriever)  # type: ignore[arg-type]
+
+        stream = service.answer_stream("What is RAG?")
+        next_chunk = asyncio.ensure_future(anext(stream))
+        await wait_for_event(retriever.started)
+        assert not next_chunk.done()
+
+        retriever.release.set()
+        first = await asyncio.wait_for(next_chunk, timeout=5)
+
+        assert first.content == "It retrieves "
+        assert retriever.threads
+        assert retriever.threads[0] != loop_thread
+        await stream.aclose()
 
 
 class TestValidation:

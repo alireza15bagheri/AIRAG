@@ -14,6 +14,7 @@ from fastapi import Request
 
 from src.airag.api.jobs import JobStore
 from src.airag.config import Settings
+from src.airag.ingestion.metrics import MetricsRegistry
 
 
 def get_settings(request: Request) -> Settings:
@@ -33,14 +34,26 @@ def get_job_store(request: Request) -> JobStore:
     return store
 
 
-def build_ingestion_pipeline(settings: Settings) -> Any:
+def get_metrics_registry(request: Request) -> MetricsRegistry:
+    """Return the app-wide metrics registry, creating one for bare apps."""
+    metrics = getattr(request.app.state, "metrics", None)
+    if not isinstance(metrics, MetricsRegistry):
+        metrics = MetricsRegistry()
+        request.app.state.metrics = metrics
+    return metrics
+
+
+def build_ingestion_pipeline(
+    settings: Settings, *, metrics: MetricsRegistry | None = None
+) -> Any:
     """Build the real ingestion pipeline from application settings.
 
     Construction is cheap: the embedding model loads lazily on first embed and
     the ChromaDB client on first vector-store use. The heavy work happens later
     in the background task, never in the upload request itself. When
     ``dlq_path`` is configured, failed files are also recorded in the shared
-    JSONL dead letter queue.
+    JSONL dead letter queue. ``metrics`` lets the API share one registry across
+    ingestion and query paths; when omitted the pipeline owns a fresh one.
     """
     from src.airag.ingestion.config import IngestionConfig, create_components
     from src.airag.ingestion.dlq import DeadLetterQueue
@@ -48,7 +61,7 @@ def build_ingestion_pipeline(settings: Settings) -> Any:
     from src.airag.ingestion.service import DocumentIngestionService
 
     config = IngestionConfig.from_settings(settings)
-    chunker, embedding_pipeline = create_components(config)
+    chunker, embedding_pipeline = create_components(config, metrics)
     service = DocumentIngestionService(
         recursive=config.recursive,
         loader_options=config.loader_options,
@@ -104,7 +117,9 @@ def get_ingestion_pipeline(request: Request) -> Any:
     """Return the app's ingestion pipeline, building and caching it on demand."""
     pipeline = getattr(request.app.state, "ingestion_pipeline", None)
     if pipeline is None:
-        pipeline = build_ingestion_pipeline(get_settings(request))
+        pipeline = build_ingestion_pipeline(
+            get_settings(request), metrics=get_metrics_registry(request)
+        )
         request.app.state.ingestion_pipeline = pipeline
     return pipeline
 
@@ -115,6 +130,7 @@ __all__ = [
     "get_generation_service",
     "get_ingestion_pipeline",
     "get_job_store",
+    "get_metrics_registry",
     "get_settings",
     "get_vector_store",
 ]

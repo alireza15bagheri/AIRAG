@@ -13,6 +13,7 @@ the model is not cached locally).
 from __future__ import annotations
 
 import math
+import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
@@ -74,6 +75,9 @@ class EmbeddingService:
         self._encoder = encoder
         self._sleep = sleep if sleep is not None else time.sleep
         self._model: Any = None
+        # Query preparation runs in worker threads (step 11.5), so cache and
+        # dimension state must be safe under concurrent embed() calls.
+        self._lock = threading.Lock()
         self._cache: OrderedDict[str, tuple[float, ...]] = OrderedDict()
         self._dimension: int | None = None
 
@@ -116,25 +120,29 @@ class EmbeddingService:
 
     def clear_cache(self) -> None:
         """Drop all cached vectors and reset the known embedding dimension."""
-        self._cache.clear()
-        self._dimension = None
+        with self._lock:
+            self._cache.clear()
+            self._dimension = None
 
     def _get_cached(self, text: str) -> tuple[float, ...] | None:
-        if text not in self._cache:
-            return None
-        self._cache.move_to_end(text)
-        return self._cache[text]
+        with self._lock:
+            if text not in self._cache:
+                return None
+            self._cache.move_to_end(text)
+            return self._cache[text]
 
     def _store(self, text: str, vector: Sequence[float]) -> None:
         if self.cache_size == 0:
             return
-        vector_tuple = self._validate_vector(vector)
-        self._cache[text] = vector_tuple
-        self._cache.move_to_end(text)
-        while len(self._cache) > self.cache_size:
-            self._cache.popitem(last=False)
+        with self._lock:
+            vector_tuple = self._validate_vector(vector)
+            self._cache[text] = vector_tuple
+            self._cache.move_to_end(text)
+            while len(self._cache) > self.cache_size:
+                self._cache.popitem(last=False)
 
     def _validate_vector(self, vector: Sequence[float]) -> tuple[float, ...]:
+        """Validate a vector; callers must hold ``self._lock``."""
         try:
             validated = tuple(float(value) for value in vector)
         except (TypeError, ValueError) as e:
@@ -189,13 +197,15 @@ class EmbeddingService:
             raise EmbeddingError(
                 "sentence-transformers is required for the default encoder"
             ) from e
-        try:
-            if self._model is None:
-                self._model = SentenceTransformer(self.model_name)
-        except Exception as e:
-            raise EmbeddingError(f"Could not load model {self.model_name!r}: {e}") from e
+        with self._lock:
+            try:
+                if self._model is None:
+                    self._model = SentenceTransformer(self.model_name)
+            except Exception as e:
+                raise EmbeddingError(f"Could not load model {self.model_name!r}: {e}") from e
+            model = self._model
 
         def encode(texts: list[str]) -> Any:
-            return self._model.encode(texts, convert_to_numpy=True)
+            return model.encode(texts, convert_to_numpy=True)
 
         return encode

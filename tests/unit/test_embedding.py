@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import builtins
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from typing import Any
 
@@ -140,6 +142,66 @@ class TestBatchingAndCache:
     def test_callable_interface(self) -> None:
         service = EmbeddingService(encoder=RecordingEncoder())
         assert service(["a"]) == [[1.0, 1.0]]
+
+    def test_concurrent_embeds_are_cache_safe(self) -> None:
+        barrier = threading.Barrier(4)
+        calls: list[list[str]] = []
+        calls_lock = threading.Lock()
+
+        def encoder(texts: list[str]) -> list[list[float]]:
+            with calls_lock:
+                calls.append(list(texts))
+            # Force all workers to finish encoding before any stores a vector.
+            barrier.wait(timeout=5)
+            return [[float(len(text)), 1.0] for text in texts]
+
+        service = EmbeddingService(batch_size=4, cache_size=8, encoder=encoder)
+
+        def run(worker: int) -> list[list[float]]:
+            return service.embed([f"w{worker}-{i}" for i in range(4)])
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            results = list(executor.map(run, range(4)))
+
+        for worker, vectors in enumerate(results):
+            assert vectors == [
+                [float(len(f"w{worker}-{i}")), 1.0] for i in range(4)
+            ]
+        assert len(calls) == 4
+        assert len(service._cache) <= 8
+        assert service._dimension == 2
+
+    def test_concurrent_lazy_model_load_happens_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        created = 0
+        created_lock = threading.Lock()
+
+        class FakeModel:
+            def encode(
+                self, texts: list[str], convert_to_numpy: bool = True
+            ) -> list[list[float]]:
+                return [[1.0, 0.0] for _ in texts]
+
+        def factory(name: str) -> FakeModel:
+            nonlocal created
+            with created_lock:
+                created += 1
+            return FakeModel()
+
+        monkeypatch.setitem(
+            sys.modules,
+            "sentence_transformers",
+            SimpleNamespace(SentenceTransformer=factory),
+        )
+        service = EmbeddingService()
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            results = list(executor.map(lambda i: service.embed([f"t{i}"]), range(4)))
+
+        assert results == [[[1.0, 0.0]] for _ in range(4)]
+        assert created == 1
+        assert service._model is not None
 
 
 class TestRetryAndValidation:

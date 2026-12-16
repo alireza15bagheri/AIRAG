@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from src.airag.api.deps import get_generation_service
+from src.airag.api.deps import get_generation_service, get_metrics_registry
 from src.airag.api.schemas import (
     CitationResponse,
     QueryRequest,
@@ -22,6 +22,7 @@ from src.airag.api.schemas import (
     RetrievalScoreResponse,
 )
 from src.airag.generation.service import GenerationAnswer
+from src.airag.ingestion.metrics import QUERY_SECONDS
 
 router = APIRouter(tags=["query"])
 
@@ -60,13 +61,15 @@ def _to_response(answer: GenerationAnswer) -> QueryResponse:
 async def query_documents(request: Request, payload: QueryRequest) -> QueryResponse:
     """Answer ``question`` from retrieved context, or refuse when ungrounded."""
     service = get_generation_service(request)
-    answer = await service.answer(
-        payload.question,
-        top_k=payload.top_k,
-        score_threshold=payload.score_threshold,
-        where=payload.where,
-        options=payload.options,
-    )
+    metrics = get_metrics_registry(request)
+    with metrics.timer(QUERY_SECONDS):
+        answer = await service.answer(
+            payload.question,
+            top_k=payload.top_k,
+            score_threshold=payload.score_threshold,
+            where=payload.where,
+            options=payload.options,
+        )
     return _to_response(answer)
 
 

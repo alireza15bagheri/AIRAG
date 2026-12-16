@@ -1,10 +1,10 @@
 # Deployment Guide
 
-> Container baseline for AIRAG (Stage G / steps 11.1-11.4). The compose stack
+> Container baseline for AIRAG (Stage G / steps 11.1-11.5). The compose stack
 > is a local, production-like deployment with API-key authentication, a
-> per-process rate limit, upload content validation and a manual
-> backup/restore procedure. It is **not** hardened for public exposure yet
-> because there is no TLS or CORS policy.
+> per-process rate limit, upload content validation, operational metrics and a
+> manual backup/restore procedure. It is **not** hardened for public exposure
+> yet because there is no TLS or CORS policy.
 
 ---
 
@@ -204,6 +204,37 @@ first.
 
 ---
 
+## Performance and metrics (11.5)
+
+- **Embedding tuning:** `EMBEDDING_BATCH_SIZE` (default `32`) and
+  `EMBEDDING_CACHE_SIZE` (default `1024`; `0` disables caching) flow from
+  `.env` through `Settings` into `IngestionConfig` and both ingestion and query
+  embedding services. The cache is thread-safe because query preparation runs
+  in worker threads.
+- **Async query path:** `POST /query` offloads synchronous retrieval, query
+  embedding, context assembly and grounding to a worker thread via
+  `asyncio.to_thread`, keeping the event loop responsive for concurrent
+  requests. The grounding gate still runs before any prompt/LLM work, so
+  refusals make zero LLM calls.
+- **Metrics:** `GET /metrics` returns the app-wide JSON snapshot of ingestion
+  counters (files/chunks) and latency histograms (`load`, `chunk`, `embed`,
+  `store`, `query`) with p50/p95 in seconds. It is protected by `API_KEY` and
+  the rate limiter like every other non-health route:
+
+  ```bash
+  curl -H "X-API-Key: $API_KEY" http://127.0.0.1:8000/metrics
+  ```
+
+  The registry is in-process, resets on restart and is shared by the single API
+  worker; histogram samples are kept in memory for exact percentiles.
+- **Budgets:** grounded query p95 <= 5000 ms, refusal p95 <= 500 ms and
+  ingestion >= 10 chunks/s on local CPU with warm models. Measurement helpers,
+  local model-free baseline and caveats live in
+  [docs/PERFORMANCE.md](PERFORMANCE.md). Validate the budgets with the real
+  embedding model and Ollama on the deployment hardware.
+
+---
+
 ## Backup and restore (11.4)
 
 `src/airag/reliability` creates a portable zip bundle with a versioned
@@ -297,6 +328,11 @@ Rules and notes:
 - Upload validation checks format signatures and text/binary heuristics; it is
   not a malware scanner. There is no TLS or CORS policy yet. Configuration and
   secret hygiene are handled by Phase 11.2.
+- Performance targets (11.5) are local CPU budgets and the recorded baseline is
+  a model-free overhead harness, not a full model/Ollama benchmark. Metrics are
+  process-local JSON snapshots with in-memory histogram samples; Prometheus
+  scraping/Grafana dashboards and multi-worker aggregation are not implemented
+  yet. See [docs/PERFORMANCE.md](PERFORMANCE.md).
 - The frontend is still run separately with Vite (`cd frontend && npm run dev`);
   the container serves the API only.
 - The image is built for the host architecture; multi-arch manifests and CI

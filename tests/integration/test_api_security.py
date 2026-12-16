@@ -200,6 +200,15 @@ class TestApiKeyAuthentication:
 
         assert client.get("/documents").status_code == 200
 
+    def test_metrics_route_requires_the_api_key(self, tmp_path: Path) -> None:
+        client, _, _ = make_client(tmp_path, api_key=API_KEY)
+
+        assert client.get("/metrics").status_code == 401
+        assert (
+            client.get("/metrics", headers={"X-API-Key": API_KEY}).status_code
+            == 200
+        )
+
 
 class TestRateLimiting:
     def test_third_request_is_429(self, tmp_path: Path) -> None:
@@ -275,6 +284,13 @@ class TestRateLimiting:
             client.get("/documents", headers={"X-API-Key": API_KEY}).status_code
             == 429
         )
+
+    def test_metrics_route_consumes_quota(self, tmp_path: Path) -> None:
+        limiter = FixedWindowRateLimiter(1, 10)
+        client, _, _ = make_client(tmp_path, rate_limiter=limiter)
+
+        assert client.get("/metrics").status_code == 200
+        assert client.get("/metrics").status_code == 429
 
 
 class TestUploadContentValidation:

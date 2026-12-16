@@ -15,6 +15,7 @@ from src.airag.generation.client import OllamaClient
 from src.airag.generation.service import GenerationService
 from src.airag.ingestion.chunking.sentence import SentenceAwareChunker
 from src.airag.ingestion.dlq import DeadLetterQueue
+from src.airag.ingestion.metrics import MetricsRegistry
 from src.airag.ingestion.pipeline import EmbeddingPipeline, IngestionPipeline
 from src.airag.ingestion.vector_store import VectorStoreWriter
 from src.airag.retrieval.chroma import ChromaRetriever
@@ -71,6 +72,26 @@ class TestGetJobStore:
         assert app.state.job_store is first
 
 
+class TestGetMetricsRegistry:
+    def test_returns_existing_registry(self) -> None:
+        app = FastAPI()
+        registry = MetricsRegistry()
+        app.state.metrics = registry
+
+        assert deps.get_metrics_registry(make_request(app)) is registry
+
+    def test_creates_and_caches_registry(self) -> None:
+        app = FastAPI()
+        request = make_request(app)
+
+        first = deps.get_metrics_registry(request)
+        second = deps.get_metrics_registry(request)
+
+        assert isinstance(first, MetricsRegistry)
+        assert first is second
+        assert app.state.metrics is first
+
+
 class TestGetIngestionPipeline:
     def test_returns_injected_pipeline(self) -> None:
         app = FastAPI()
@@ -85,7 +106,9 @@ class TestGetIngestionPipeline:
         app = FastAPI()
         app.state.settings = make_settings(tmp_path)
         fake = object()
-        monkeypatch.setattr(deps, "build_ingestion_pipeline", lambda settings: fake)
+        monkeypatch.setattr(
+            deps, "build_ingestion_pipeline", lambda settings, **kwargs: fake
+        )
         request = make_request(app)
 
         first = deps.get_ingestion_pipeline(request)
@@ -94,6 +117,27 @@ class TestGetIngestionPipeline:
         assert first is fake
         assert second is fake
         assert app.state.ingestion_pipeline is fake
+
+    def test_passes_app_metrics_registry_to_builder(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        app = FastAPI()
+        app.state.settings = make_settings(tmp_path)
+        request = make_request(app)
+        registry = deps.get_metrics_registry(request)
+        captured: dict[str, object] = {}
+
+        def builder(settings: Settings, *, metrics: MetricsRegistry | None = None) -> object:
+            captured["settings"] = settings
+            captured["metrics"] = metrics
+            return object()
+
+        monkeypatch.setattr(deps, "build_ingestion_pipeline", builder)
+
+        pipeline = deps.get_ingestion_pipeline(request)
+
+        assert captured["metrics"] is registry
+        assert app.state.ingestion_pipeline is pipeline
 
 
 class TestGetVectorStore:
@@ -137,6 +181,21 @@ class TestBuildIngestionPipeline:
 
         assert isinstance(pipeline.dlq, DeadLetterQueue)
         assert pipeline.dlq.path == dlq_path
+
+    def test_wires_shared_metrics_and_embedding_settings(
+        self, tmp_path: Path
+    ) -> None:
+        registry = MetricsRegistry()
+        settings = make_settings(
+            tmp_path, embedding_batch_size=8, embedding_cache_size=64
+        )
+
+        pipeline = deps.build_ingestion_pipeline(settings, metrics=registry)
+
+        assert pipeline.metrics is registry
+        assert pipeline.embedding_pipeline.metrics is registry
+        assert pipeline.embedding_pipeline.embedder.batch_size == 8
+        assert pipeline.embedding_pipeline.embedder.cache_size == 64
 
 
 class TestGetGenerationService:

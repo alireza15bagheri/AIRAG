@@ -98,7 +98,8 @@ class TestPublicPaths:
         assert is_public_path(path) is True
 
     @pytest.mark.parametrize(
-        "path", ["/", "/documents", "/jobs/x", "/docs", "/openapi.json", "/query"]
+        "path",
+        ["/", "/documents", "/jobs/x", "/docs", "/openapi.json", "/query", "/metrics"],
     )
     def test_other_paths_are_protected(self, path: str) -> None:
         assert is_public_path(path) is False

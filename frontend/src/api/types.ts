@@ -22,6 +22,23 @@ export interface ReadyResponse {
   checks: ReadinessCheck[];
 }
 
+/** Summary statistics for one latency histogram, in seconds (GET /metrics). */
+export interface HistogramStatsResponse {
+  count: number;
+  total: number;
+  min: number;
+  max: number;
+  avg: number;
+  p50: number;
+  p95: number;
+}
+
+/** In-process counters and latency histograms (GET /metrics, step 11.5). */
+export interface MetricsResponse {
+  counters: Record<string, number>;
+  histograms: Record<string, HistogramStatsResponse>;
+}
+
 /** One upload/ingestion job (GET /documents, GET /jobs/{id}, POST /documents). */
 export interface JobResponse {
   job_id: string;

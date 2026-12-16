@@ -27,10 +27,12 @@ from src.airag.api.rate_limit import (
 from src.airag.api.routers.documents import router as documents_router
 from src.airag.api.routers.health import router as health_router
 from src.airag.api.routers.jobs import router as jobs_router
+from src.airag.api.routers.metrics import router as metrics_router
 from src.airag.api.routers.query import router as query_router
 from src.airag.config import Settings
 from src.airag.ingestion.exceptions import ValidationError
 from src.airag.ingestion.logging import clear_correlation_id, get_correlation_id, set_correlation_id
+from src.airag.ingestion.metrics import MetricsRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +72,7 @@ def create_app(
     vector_store: Any | None = None,
     generation_service: Any | None = None,
     rate_limiter: FixedWindowRateLimiter | None = None,
+    metrics: MetricsRegistry | None = None,
     title: str | None = None,
     version: str = "0.1.0",
 ) -> FastAPI:
@@ -91,6 +94,9 @@ def create_app(
         rate_limiter: Optional fixed-window limiter. Built from settings when
             omitted; tests inject a clock-driven limiter for deterministic
             quota tests.
+        metrics: Optional app-wide ``MetricsRegistry`` shared by the query
+            route and lazily built ingestion pipeline. A fresh registry is
+            created when omitted.
         title: Optional API title; defaults to the configured app name.
         version: API version string exposed by OpenAPI.
 
@@ -119,9 +125,12 @@ def create_app(
         )
     if rate_limiter is not None and not isinstance(rate_limiter, FixedWindowRateLimiter):
         raise ValidationError("rate_limiter must be a FixedWindowRateLimiter instance")
+    if metrics is not None and not isinstance(metrics, MetricsRegistry):
+        raise ValidationError("metrics must be a MetricsRegistry instance")
     limiter = rate_limiter or FixedWindowRateLimiter(
         resolved.rate_limit_requests, resolved.rate_limit_window_seconds
     )
+    registry = metrics if metrics is not None else MetricsRegistry()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -143,6 +152,7 @@ def create_app(
     app.state.vector_store = vector_store
     app.state.generation_service = generation_service
     app.state.rate_limiter = limiter
+    app.state.metrics = registry
 
     @app.middleware("http")
     async def api_key_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
@@ -190,6 +200,7 @@ def create_app(
     app.include_router(documents_router)
     app.include_router(jobs_router)
     app.include_router(query_router)
+    app.include_router(metrics_router)
     return app
 
 

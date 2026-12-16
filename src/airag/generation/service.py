@@ -15,6 +15,7 @@ from the client.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
@@ -56,7 +57,7 @@ class GenerationAnswer:
     @property
     def refused(self) -> bool:
         """Whether the answer is the grounding refusal (no LLM call)."""
-        return self.decision.refused
+        return bool(self.decision.refused)
 
     @property
     def model(self) -> str | None:
@@ -189,8 +190,14 @@ class GenerationService:
         Returns:
             A ``GenerationAnswer`` with citations/decision/provenance.
         """
-        clean_question, results, context, decision = self._prepare(
-            question, top_k=top_k, score_threshold=score_threshold, where=where
+        # Retrieval, embedding and context assembly are synchronous/blocking;
+        # run them off the event loop so concurrent requests stay responsive.
+        clean_question, results, context, decision = await asyncio.to_thread(
+            self._prepare,
+            question,
+            top_k=top_k,
+            score_threshold=score_threshold,
+            where=where,
         )
         if decision.refused:
             return self._refusal_answer(clean_question, results, context, decision)
@@ -221,8 +228,12 @@ class GenerationService:
         The gate runs before any prompt/LLM work, so refusals produce no LLM
         calls and exactly one done chunk containing the refusal text.
         """
-        clean_question, _results, context, decision = self._prepare(
-            question, top_k=top_k, score_threshold=score_threshold, where=where
+        clean_question, _results, context, decision = await asyncio.to_thread(
+            self._prepare,
+            question,
+            top_k=top_k,
+            score_threshold=score_threshold,
+            where=where,
         )
         if decision.refused:
             yield StreamChunk(content=decision.refusal, done=True, model=None)

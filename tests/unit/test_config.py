@@ -215,6 +215,8 @@ class TestCreateComponents:
         assert type(built_chunker).__name__ == expected
         assert isinstance(pipeline, EmbeddingPipeline)
         assert pipeline.embedder is not None
+        assert pipeline.embedder.batch_size == config.embedding_batch_size
+        assert pipeline.embedder.cache_size == config.cache_size
         assert pipeline.embedder.max_retries == config.embedding_max_retries
         assert pipeline.embedder.retry_backoff == config.embedding_retry_backoff
         assert (
@@ -234,3 +236,47 @@ class TestCreateComponents:
         built_chunker, _ = create_components(config)
 
         assert built_chunker.parent_chunk_size == 400
+
+    def test_wires_batch_cache_retry_and_metrics_settings(self) -> None:
+        from src.airag.ingestion.metrics import MetricsRegistry
+
+        config = IngestionConfig(
+            chunker="sentence",
+            chunk_size=100,
+            overlap=10,
+            embedding_batch_size=4,
+            cache_size=0,
+            embedding_max_retries=5,
+            embedding_retry_backoff=0.25,
+            embedding_max_retry_backoff=2.0,
+        )
+        registry = MetricsRegistry()
+
+        _, pipeline = create_components(config, metrics=registry)
+
+        assert pipeline.metrics is registry
+        assert pipeline.embedder.batch_size == 4
+        assert pipeline.embedder.cache_size == 0
+        assert pipeline.embedder.max_retries == 5
+        assert pipeline.embedder.retry_backoff == 0.25
+        assert pipeline.embedder.max_retry_backoff == 2.0
+
+    def test_accepts_injected_embedder_and_writer(self) -> None:
+        from src.airag.ingestion.metrics import MetricsRegistry
+
+        embedder = object()
+        writer = object()
+        registry = MetricsRegistry()
+        config = IngestionConfig(chunker="semantic", chunk_size=100, overlap=10)
+
+        built_chunker, pipeline = create_components(
+            config,
+            metrics=registry,
+            embedder=embedder,
+            writer=writer,
+        )
+
+        assert built_chunker._embedder is embedder
+        assert pipeline.embedder is embedder
+        assert pipeline.writer is writer
+        assert pipeline.metrics is registry

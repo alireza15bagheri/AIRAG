@@ -118,6 +118,8 @@ class Settings(BaseSettings):
     embedding_model: str = "all-MiniLM-L6-v2"
     embedding_device: str = "cpu"
     embedding_batch_size: PositiveInt = 32
+    # Embedding LRU cache entries (step 11.5); 0 disables caching.
+    embedding_cache_size: NonNegativeInt = 1024
     # Retries for embedding calls (step 11.4); bounded exponential backoff.
     embedding_max_retries: NonNegativeInt = 3
     embedding_retry_backoff: NonNegativeFloat = 0.5

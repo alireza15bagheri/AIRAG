@@ -81,6 +81,8 @@ class TestEnvExample:
         assert settings.rate_limit_enabled is True
         assert settings.rate_limit_requests == 120
         assert settings.rate_limit_window_seconds == 60
+        assert settings.embedding_batch_size == 32
+        assert settings.embedding_cache_size == 1024
 
     def test_has_no_uncommented_secret_values(self) -> None:
         for line in _read(ENV_EXAMPLE).splitlines():
@@ -153,6 +155,8 @@ class TestStartupValidation:
                 "parent_chunk_size",
             ),
             ({"embedding_batch_size": 0}, "embedding_batch_size"),
+            ({"embedding_cache_size": -1}, "embedding_cache_size"),
+            ({"embedding_cache_size": True}, "embedding_cache_size"),
             ({"embedding_max_retries": -1}, "embedding_max_retries"),
             ({"embedding_retry_backoff": -0.1}, "embedding_retry_backoff"),
             (
