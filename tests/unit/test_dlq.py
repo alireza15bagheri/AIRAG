@@ -190,6 +190,43 @@ class TestPipelineDLQ:
         assert result.files == 0
         assert result.succeeded == 0
 
+    def test_retry_can_target_one_pending_source(self, tmp_path: Path) -> None:
+        dlq = DeadLetterQueue(tmp_path / "dlq.jsonl")
+        dlq.append(DLQEntry(source="a.txt", error="Load failed: bad"))
+        dlq.append(DLQEntry(source="b.txt", error="Load failed: bad"))
+        pipeline = self._pipeline(dlq)
+
+        result = pipeline.retry_dlq(["a.txt"])
+
+        assert result.files == 1
+        assert result.succeeded == 1
+        assert dlq.pending_sources() == ["b.txt"]
+
+    def test_retry_rejects_unknown_or_malformed_source_selection(
+        self, tmp_path: Path
+    ) -> None:
+        dlq = DeadLetterQueue(tmp_path / "dlq.jsonl")
+        dlq.append(DLQEntry(source="a.txt", error="Load failed: bad"))
+        pipeline = self._pipeline(dlq)
+
+        with pytest.raises(ValidationError, match="sequence of strings"):
+            pipeline.retry_dlq("a.txt")  # type: ignore[arg-type]
+        with pytest.raises(ValidationError, match="non-empty strings"):
+            pipeline.retry_dlq([""])
+        with pytest.raises(ValidationError, match="not pending"):
+            pipeline.retry_dlq(["missing.txt"])
+
+    def test_retry_deduplicates_requested_sources(self, tmp_path: Path) -> None:
+        dlq = DeadLetterQueue(tmp_path / "dlq.jsonl")
+        dlq.append(DLQEntry(source="a.txt", error="Load failed: bad"))
+        pipeline = self._pipeline(dlq)
+
+        result = pipeline.retry_dlq(["a.txt", "a.txt"])
+
+        assert result.files == 1
+        assert result.succeeded == 1
+        assert dlq.entries() == []
+
 
 class TestConfigAndCli:
     def test_config_accepts_dlq_path(self) -> None:

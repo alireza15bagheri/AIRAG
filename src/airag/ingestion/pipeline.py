@@ -21,6 +21,7 @@ from typing import Any
 
 from src.airag.ingestion.chunking.base import Chunk
 from src.airag.ingestion.dlq import DeadLetterQueue, DLQEntry
+from src.airag.ingestion.exceptions import ValidationError
 from src.airag.ingestion.metrics import (
     CHUNK_SECONDS,
     CHUNKS_CREATED,
@@ -383,18 +384,51 @@ class IngestionPipeline:
         finally:
             self.progress.finish()
 
-    def retry_dlq(self) -> PipelineRunResult:
+    def retry_dlq(
+        self, sources: Sequence[str] | None = None
+    ) -> PipelineRunResult:
         """Re-ingest pending DLQ sources, clearing those that now succeed.
+
+        Args:
+            sources: Optional subset of pending sources to replay. ``None``
+                replays every pending source in first-seen order. Requested
+                sources must still be present in the queue; this prevents the
+                API from reading arbitrary paths.
 
         Failed retries stay queued; DLQ deduplication prevents duplicate
         entries across attempts.
+
+        Raises:
+            ValidationError: If ``sources`` is not a sequence of non-empty
+                strings, or if it names a source that is not pending.
         """
         if self.dlq is None:
             return PipelineRunResult()
 
-        sources = self.dlq.pending_sources()
-        combined = PipelineRunResult(files=len(sources))
-        for source in sources:
+        pending = self.dlq.pending_sources()
+        if sources is None:
+            selected = pending
+        else:
+            if isinstance(sources, (str, bytes)) or not isinstance(
+                sources, Sequence
+            ):
+                raise ValidationError("sources must be a sequence of strings")
+            requested: list[str] = []
+            for source in sources:
+                if not isinstance(source, str) or not source.strip():
+                    raise ValidationError(
+                        "sources must contain non-empty strings"
+                    )
+                if source not in pending:
+                    raise ValidationError(
+                        f"Source is not pending in the DLQ: {source}"
+                    )
+                if source not in requested:
+                    requested.append(source)
+            selected = requested
+
+        combined = PipelineRunResult(files=len(selected))
+        for source in selected:
             run = self.ingest(source)
             combined.succeeded += run.succeeded
             combined.failed += run.failed

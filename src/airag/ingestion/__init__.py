@@ -10,6 +10,7 @@ from src.airag.ingestion.config import IngestionConfig, load_config
 from src.airag.ingestion.dlq import DeadLetterQueue, DLQEntry
 from src.airag.ingestion.embedding import EmbeddingService
 from src.airag.ingestion.exceptions import (
+    BackupError,
     ChunkError,
     EmbeddingError,
     GenerationError,
@@ -84,6 +85,7 @@ __all__ = [
     "LLMTimeoutError",
     "LLMResponseError",
     "UnsupportedModeError",
+    "BackupError",
     # Logging
     "configure_logging",
     "get_correlation_id",

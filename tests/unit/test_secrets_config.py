@@ -153,6 +153,12 @@ class TestStartupValidation:
                 "parent_chunk_size",
             ),
             ({"embedding_batch_size": 0}, "embedding_batch_size"),
+            ({"embedding_max_retries": -1}, "embedding_max_retries"),
+            ({"embedding_retry_backoff": -0.1}, "embedding_retry_backoff"),
+            (
+                {"embedding_max_retry_backoff": float("inf")},
+                "embedding_max_retry_backoff",
+            ),
             ({"retrieval_strategy": "sparse"}, "retrieval_strategy"),
             ({"hybrid_dense_weight": 0, "hybrid_sparse_weight": 0}, "weight"),
             ({"chroma_distance_function": "dot"}, "chroma_distance_function"),

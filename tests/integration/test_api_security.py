@@ -179,6 +179,11 @@ class TestApiKeyAuthentication:
 
         assert client.get("/jobs/missing").status_code == 401
 
+    def test_dlq_replay_is_protected(self, tmp_path: Path) -> None:
+        client, _, _ = make_client(tmp_path, api_key=API_KEY)
+
+        assert client.post("/documents/dlq/retry").status_code == 401
+
     def test_auth_failures_keep_the_correlation_id(self, tmp_path: Path) -> None:
         client, _, _ = make_client(tmp_path, api_key=API_KEY)
 

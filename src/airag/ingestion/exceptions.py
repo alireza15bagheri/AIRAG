@@ -16,6 +16,7 @@ Hierarchy::
           │     ├── LLMConnectionError (endpoint)
           │     ├── LLMTimeoutError
           │     └── LLMResponseError (status_code)
+          ├── BackupError                            # step 11.4
           └── UnsupportedModeError (mode)
 
 Design notes:
@@ -165,6 +166,12 @@ class UnsupportedModeError(IngestionError):
     pass
 
 
+class BackupError(IngestionError):
+    """Raised when a backup or restore bundle is invalid or unsafe (step 11.4)."""
+
+    pass
+
+
 __all__ = [
     "IngestionError",
     "LoadError",
@@ -179,4 +186,5 @@ __all__ = [
     "LLMTimeoutError",
     "LLMResponseError",
     "UnsupportedModeError",
+    "BackupError",
 ]

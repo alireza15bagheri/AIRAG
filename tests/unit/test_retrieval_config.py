@@ -276,6 +276,9 @@ class TestFromSettings:
             chunk_overlap=20,
             embedding_model="mini",
             embedding_batch_size=8,
+            embedding_max_retries=4,
+            embedding_retry_backoff=0.25,
+            embedding_max_retry_backoff=3.0,
             chroma_collection_name="env_chunks",
             chroma_persist_dir="./env_chroma",
             top_k=7,
@@ -306,6 +309,9 @@ class TestFromSettings:
         assert config.overlap == 20
         assert config.embedding_model == "mini"
         assert config.embedding_batch_size == 8
+        assert config.embedding_max_retries == 4
+        assert config.embedding_retry_backoff == 0.25
+        assert config.embedding_max_retry_backoff == 3.0
         assert config.collection_name == "env_chunks"
         assert config.persist_directory == "./env_chroma"
         assert config.retrieval_top_k == 7
@@ -459,6 +465,9 @@ class TestFactories:
         config = IngestionConfig(
             embedding_model="fake-model",
             embedding_batch_size=4,
+            embedding_max_retries=5,
+            embedding_retry_backoff=0.25,
+            embedding_max_retry_backoff=2.0,
             cache_size=0,
         )
 
@@ -468,6 +477,9 @@ class TestFactories:
         assert retriever.embedder.model_name == "fake-model"
         assert retriever.embedder.batch_size == 4
         assert retriever.embedder.cache_size == 0
+        assert retriever.embedder.max_retries == 5
+        assert retriever.embedder.retry_backoff == 0.25
+        assert retriever.embedder.max_retry_backoff == 2.0
 
     def test_create_retriever_injects_client_and_preprocessor(self) -> None:
         client = FakeClient()

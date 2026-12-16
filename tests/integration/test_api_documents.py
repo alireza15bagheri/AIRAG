@@ -50,6 +50,7 @@ class FakePipeline:
         self,
         result: PipelineRunResult | None = None,
         error: Exception | None = None,
+        replay_result: PipelineRunResult | None = None,
     ) -> None:
         self.calls: list[Path] = []
         self.result = result or PipelineRunResult(
@@ -60,12 +61,18 @@ class FakePipeline:
             file_results=[FileResult(source="doc", success=True, chunks=2, written=2)],
         )
         self.error = error
+        self.replay_calls = 0
+        self.replay_result = replay_result or PipelineRunResult()
 
     def ingest(self, path: str | Path) -> PipelineRunResult:
         self.calls.append(Path(path))
         if self.error is not None:
             raise self.error
         return self.result
+
+    def retry_dlq(self) -> PipelineRunResult:
+        self.replay_calls += 1
+        return self.replay_result
 
 
 class FakeVectorStore:
@@ -492,6 +499,78 @@ class TestDLQListing:
         assert [entry["source"] for entry in body["entries"]] == ["a.pdf", "b.txt"]
         assert body["pending_sources"] == ["a.pdf", "b.txt"]
         assert body["entries"][0]["error_type"] == "LoadError"
+
+
+class TestDLQReplay:
+    def test_unconfigured_queue_is_409(self, tmp_path: Path) -> None:
+        client, fake, _, _ = make_client(tmp_path)
+
+        response = client.post("/documents/dlq/retry")
+
+        assert response.status_code == 409
+        assert response.json()["error"]["type"] == "ConflictError"
+        assert fake.replay_calls == 0
+
+    def test_replay_returns_aggregate_and_pending_sources(self, tmp_path: Path) -> None:
+        dlq_path = tmp_path / "dlq.jsonl"
+        DeadLetterQueue(dlq_path).append(
+            DLQEntry(source="a.pdf", error="LoadError: broken")
+        )
+        fake = FakePipeline(
+            replay_result=PipelineRunResult(
+                files=2,
+                succeeded=1,
+                failed=1,
+                chunks=3,
+                written=3,
+                file_results=[
+                    FileResult(source="a.pdf", success=True, chunks=3, written=3),
+                    FileResult(source="b.txt", success=False, error="LoadError: missing"),
+                ],
+            )
+        )
+        client, _, _, _ = make_client(
+            tmp_path, pipeline=fake, dlq_path=str(dlq_path)
+        )
+
+        response = client.post("/documents/dlq/retry")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["replayed"] == 2
+        assert body["succeeded"] == 1
+        assert body["failed"] == 1
+        assert body["pending_sources"] == ["a.pdf"]
+        assert body["results"] == [
+            {
+                "source": "a.pdf",
+                "success": True,
+                "chunks": 3,
+                "written": 3,
+                "updated": 0,
+                "skipped": 0,
+                "resumed": False,
+                "error": None,
+            },
+            {
+                "source": "b.txt",
+                "success": False,
+                "chunks": 0,
+                "written": 0,
+                "updated": 0,
+                "skipped": 0,
+                "resumed": False,
+                "error": "LoadError: missing",
+            },
+        ]
+        assert fake.replay_calls == 1
+
+    def test_replay_is_listed_in_openapi(self, tmp_path: Path) -> None:
+        client, _, _, _ = make_client(tmp_path, dlq_path=str(tmp_path / "dlq.jsonl"))
+
+        schema = client.get("/openapi.json").json()
+
+        assert "post" in schema["paths"]["/documents/dlq/retry"]
 
 
 class TestDeleteDocument:

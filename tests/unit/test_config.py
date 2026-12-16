@@ -29,6 +29,9 @@ class TestIngestionConfig:
         assert config.parent_candidate_multiplier == 2
         assert config.embedding_model == "all-MiniLM-L6-v2"
         assert config.embedding_batch_size == 32
+        assert config.embedding_max_retries == 3
+        assert config.embedding_retry_backoff == 0.5
+        assert config.embedding_max_retry_backoff == 8.0
         assert config.cache_size == 1024
         assert config.collection_name == "airag_chunks"
         assert config.persist_directory is None
@@ -63,6 +66,10 @@ class TestIngestionConfig:
                 "parent_candidate_multiplier must be a positive",
             ),
             ({"embedding_batch_size": 0}, "embedding_batch_size must be greater"),
+            ({"embedding_max_retries": -1}, "embedding_max_retries"),
+            ({"embedding_max_retries": True}, "embedding_max_retries"),
+            ({"embedding_retry_backoff": -0.1}, "embedding_retry_backoff"),
+            ({"embedding_max_retry_backoff": float("inf")}, "embedding_max_retry_backoff"),
             ({"cache_size": -1}, "cache_size must be non-negative"),
             ({"loader_options": []}, "loader_options must be a mapping"),
             ({"loader_options": {1: "x"}}, "keys must be strings"),
@@ -208,6 +215,12 @@ class TestCreateComponents:
         assert type(built_chunker).__name__ == expected
         assert isinstance(pipeline, EmbeddingPipeline)
         assert pipeline.embedder is not None
+        assert pipeline.embedder.max_retries == config.embedding_max_retries
+        assert pipeline.embedder.retry_backoff == config.embedding_retry_backoff
+        assert (
+            pipeline.embedder.max_retry_backoff
+            == config.embedding_max_retry_backoff
+        )
         assert pipeline.writer is not None
 
     def test_parent_child_uses_configured_parent_size(self) -> None:

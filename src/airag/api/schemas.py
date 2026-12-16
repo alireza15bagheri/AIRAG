@@ -72,6 +72,30 @@ class DLQListResponse(BaseModel):
     pending_sources: list[str] = Field(default_factory=list)
 
 
+class FileResultResponse(BaseModel):
+    """One file's outcome in a dead letter queue replay (step 11.4)."""
+
+    source: str
+    success: bool
+    chunks: int = 0
+    written: int = 0
+    updated: int = 0
+    skipped: int = 0
+    resumed: bool = False
+    error: str | None = None
+
+
+class DLQReplayResponse(BaseModel):
+    """Outcome of replaying pending dead letter queue sources (step 11.4)."""
+
+    replayed: int = 0
+    succeeded: int = 0
+    failed: int = 0
+    resumed: int = 0
+    pending_sources: list[str] = Field(default_factory=list)
+    results: list[FileResultResponse] = Field(default_factory=list)
+
+
 class DeleteDocumentResponse(BaseModel):
     """Outcome of deleting an uploaded document and its derived data."""
 

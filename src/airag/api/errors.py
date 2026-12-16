@@ -32,6 +32,7 @@ from src.airag.api.exceptions import (
     ResourceNotFoundError,
 )
 from src.airag.ingestion.exceptions import (
+    BackupError,
     ChunkError,
     EmbeddingError,
     GenerationError,
@@ -68,6 +69,7 @@ _STATUS_BY_TYPE: tuple[tuple[type[IngestionError], int], ...] = (
     (EmbeddingError, 503),
     (ChunkError, 500),
     (PipelineError, 500),
+    (BackupError, 500),
     (APIError, 500),
     (IngestionError, 500),
 )

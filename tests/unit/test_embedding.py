@@ -42,7 +42,22 @@ class TestConfiguration:
             ({"batch_size": 0}, "batch_size must be greater than zero"),
             ({"cache_size": -1}, "cache_size must be non-negative"),
             ({"max_retries": -1}, "max_retries must be non-negative"),
-            ({"retry_backoff": -0.1}, "retry_backoff must be non-negative"),
+            (
+                {"retry_backoff": -0.1},
+                "retry_backoff must be a finite non-negative number",
+            ),
+            (
+                {"retry_backoff": float("nan")},
+                "retry_backoff must be a finite non-negative number",
+            ),
+            (
+                {"max_retry_backoff": -0.1},
+                "max_retry_backoff must be a finite non-negative number",
+            ),
+            (
+                {"max_retry_backoff": float("inf")},
+                "max_retry_backoff must be a finite non-negative number",
+            ),
         ],
     )
     def test_invalid_config(self, kwargs: dict[str, Any], message: str) -> None:
@@ -152,6 +167,21 @@ class TestRetryAndValidation:
             service.embed(["a"])
         assert len(encoder.calls) == 3
         assert delays == [0.5, 1.0]
+
+    def test_backoff_is_capped(self) -> None:
+        delays: list[float] = []
+        encoder = RecordingEncoder(fail_times=4)
+        service = EmbeddingService(
+            encoder=encoder,
+            max_retries=4,
+            retry_backoff=0.5,
+            max_retry_backoff=1.25,
+            sleep=delays.append,
+        )
+
+        assert service.embed(["a"]) == [[1.0, 1.0]]
+        assert encoder.calls
+        assert delays == [0.5, 1.0, 1.25, 1.25]
 
     def test_encoder_wrong_vector_count(self) -> None:
         service = EmbeddingService(encoder=lambda texts: [])

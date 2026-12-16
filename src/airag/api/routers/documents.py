@@ -36,7 +36,9 @@ from src.airag.api.schemas import (
     DeleteDocumentResponse,
     DLQEntryResponse,
     DLQListResponse,
+    DLQReplayResponse,
     DocumentListResponse,
+    FileResultResponse,
     JobResponse,
 )
 from src.airag.api.upload_validation import validate_upload_content
@@ -311,6 +313,53 @@ async def list_dlq_entries(request: Request) -> DLQListResponse:
     )
 
 
+@router.post(
+    "/documents/dlq/retry",
+    response_model=DLQReplayResponse,
+    summary="Replay pending dead letter queue sources",
+)
+def retry_dlq_entries(request: Request) -> DLQReplayResponse:
+    """Re-ingest every pending DLQ source and return the aggregate outcome.
+
+    Replay is synchronous so the caller receives the per-file result. It is an
+    operator recovery action: only paths already recorded in the configured
+    queue are retried, never caller-supplied paths. Failed retries remain
+    queued for a later attempt.
+    """
+    settings = get_settings(request)
+    if not settings.dlq_path:
+        raise ConflictError(
+            "Dead letter queue replay requires DLQ_PATH to be configured"
+        )
+    pipeline = get_ingestion_pipeline(request)
+    result = pipeline.retry_dlq()
+    dlq = DeadLetterQueue(settings.dlq_path)
+    logger.info(
+        "api.dlq_replay_finished",
+        extra={"replayed": result.files, "failed": result.failed},
+    )
+    return DLQReplayResponse(
+        replayed=result.files,
+        succeeded=result.succeeded,
+        failed=result.failed,
+        resumed=result.resumed,
+        pending_sources=dlq.pending_sources(),
+        results=[
+            FileResultResponse(
+                source=item.source,
+                success=item.success,
+                chunks=item.chunks,
+                written=item.written,
+                updated=item.updated,
+                skipped=item.skipped,
+                resumed=item.resumed,
+                error=item.error,
+            )
+            for item in result.file_results
+        ],
+    )
+
+
 @router.delete(
     "/documents/{job_id}",
     response_model=DeleteDocumentResponse,
@@ -362,6 +411,7 @@ __all__ = [
     "delete_document",
     "list_documents",
     "list_dlq_entries",
+    "retry_dlq_entries",
     "router",
     "run_ingestion_job",
     "upload_document",

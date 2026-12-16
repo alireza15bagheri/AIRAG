@@ -3,7 +3,7 @@
 > **A Retrieval-Augmented Generation application built as a structured learning journey.**
 > A portfolio-quality RAG system and a comprehensive educational resource for understanding modern RAG pipelines.
 
-**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG, 10.1-10.5) ✅ **Complete** · Stage G / Phase 11 (Production readiness) 🔄 **In progress** - 11.1 multi-stage Dockerfile + Compose ✅ · 11.2 secrets/config + startup validation ✅ · 11.3 upload validation + API-key auth + rate limiting ✅ · **Next:** Phase 11.4 reliability.
+**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG, 10.1-10.5) ✅ **Complete** · Stage G / Phase 11 (Production readiness) 🔄 **In progress** - 11.1 multi-stage Dockerfile + Compose ✅ · 11.2 secrets/config + startup validation ✅ · 11.3 upload validation + API-key auth + rate limiting ✅ · 11.4 bounded retries + DLQ replay + backup/restore drill ✅ · **Next:** Phase 11.5 performance.
 
 ---
 
@@ -53,7 +53,7 @@ Key principle - **grounding**: the LLM never uses parametric knowledge. Answers 
 | React frontend | ✅ | Vite + React + TypeScript, typed client, upload progress, job polling, grounded chat with clickable citations and source previews, persisted conversation history and accessible error/empty states (9.1-9.5) |
 | Accessibility | ✅ | Skip link, labelled controls, live regions, busy states, upload validation, focus-managed source previews and responsive table layout (9.5) |
 | Advanced RAG | ✅ | Hybrid retrieval (10.1), cross-encoder reranking (10.2), multi-query rewriting (10.3), parent-child chunking (10.4) and the Stage B A/B evaluation report (10.5) |
-| Production readiness | 🔄 | Multi-stage Docker image, Compose stack (API + Ollama + persistent volumes), non-root runtime and healthchecks (11.1); startup-validated config/secrets (11.2); upload validation, API-key auth and rate limiting (11.3); reliability, performance and CI next (11.4-11.6) |
+| Production readiness | 🔄 | Multi-stage Docker image, Compose stack (API + Ollama + persistent volumes), non-root runtime and healthchecks (11.1); startup-validated config/secrets (11.2); upload validation, API-key auth and rate limiting (11.3); configurable embedding retries with capped backoff, authenticated DLQ replay and a checksummed Chroma/checkpoint/DLQ backup-restore CLI with a restore drill (11.4); performance and CI next (11.5-11.6) |
 
 ---
 
@@ -205,6 +205,7 @@ the Compose ports bound to localhost.
 | POST | `/documents` | Upload a document (multipart `file`) for background ingestion |
 | GET | `/documents` | List uploads/jobs (`status`, `limit` filters) |
 | GET | `/documents/dlq` | Dead letter queue contents |
+| POST | `/documents/dlq/retry` | Replay pending DLQ sources (409 when the queue is unconfigured) |
 | DELETE | `/documents/{job_id}` | Delete a terminal upload + vectors + DLQ entries |
 | GET | `/jobs/{job_id}` | One ingestion job status |
 | POST | `/query` | Grounded Q&A: answer + citations + cited passages and scores |
@@ -228,6 +229,12 @@ curl -X POST http://127.0.0.1:8000/query \
   -H "Content-Type: application/json" \
   -H "X-API-Key: $API_KEY" \
   -d '{"question": "What is retrieval-augmented generation?", "top_k": 5}'
+
+# Back up ChromaDB, a checkpoint and the DLQ, then verify every checksum
+PYTHONPATH=src python -m src.airag.reliability backup \
+  -o backups/airag-backup.zip \
+  --chroma-dir my_chroma_db --checkpoint .airag-checkpoint.json --dlq .airag-dlq.jsonl
+PYTHONPATH=src python -m src.airag.reliability inspect backups/airag-backup.zip
 ```
 
 ---
@@ -244,6 +251,7 @@ airag/
 │   ├── api/                # FastAPI app, routers, schemas (Stage D)
 │   ├── generation/         # Ollama client, prompts, context, grounding (Stage C)
 │   ├── ingestion/          # loaders, fixed/sentence/semantic/parent-child chunking, embeddings, pipeline, CLI
+│   ├── reliability/        # Checksummed backup/restore bundle + CLI (11.4)
 │   ├── retrieval/          # Dense + BM25/hybrid + multi-query + reranking + parent expansion, evaluation + A/B benchmark (Stages B/F)
 │   └── config.py           # Pydantic settings
 ├── tests/                  # unit/ + integration/
@@ -273,9 +281,9 @@ airag/
 | 8 | FastAPI RAG API (8.1-8.6) | ✅ Complete |
 | 9 | React frontend (9.1-9.5) | ✅ Complete |
 | 10 | Advanced RAG (10.1-10.5) | ✅ Complete |
-| 11 | Production readiness (11.1-11.7) | 🔄 In progress (11.1-11.3 complete) |
+| 11 | Production readiness (11.1-11.7) | 🔄 In progress (11.1-11.4 complete) |
 
-**Next step:** 11.4 - Reliability: retries/backoff, DLQ replay, checkpoint and ChromaDB backup/restore drill.
+**Next step:** 11.5 - Performance: verify embedding batch/cache settings, async API paths and record p95 targets in `docs/PERFORMANCE.md`.
 
 The full step-by-step plan, stage execution status and design decisions live in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -303,7 +311,7 @@ The full step-by-step plan, stage execution status and design decisions live in 
 | Integration | Service interactions, API endpoints (TestClient + `httpx.ASGITransport`) | `pytest`, `httpx` |
 | E2E | Full pipeline (planned) | `pytest`, fixtures |
 
-Current snapshot: **1965 passing, 1 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker/rewriter/parent-child/benchmark tests inject fakes and never load models; security tests use fake clocks and upload fixtures; deployment tests parse the Dockerfile, Compose stack and `.dockerignore` without a Docker daemon; config tests load `.env.example` and validate startup failures without touching secrets) and **105 passing** in `frontend/` (vitest: typed client, upload progress and API-key headers, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, parent expansion, evaluation, strategy benchmark, config wiring), the parent-child chunker and the API auth/rate-limit/upload-validation modules are at 100% coverage.
+Current snapshot: **2055 passing, 3 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker/rewriter/parent-child/benchmark tests inject fakes and never load models; security tests use fake clocks and upload fixtures; deployment tests parse the Dockerfile, Compose stack and `.dockerignore` without a Docker daemon; config tests load `.env.example` and validate startup failures without touching secrets; backup tests use temporary directories and corrupted archives without opening ChromaDB; the two live-symlink cases skip when the OS does not grant symlink creation) and **105 passing** in `frontend/` (vitest: typed client, upload progress and API-key headers, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, parent expansion, evaluation, strategy benchmark, config wiring), the parent-child chunker, the API auth/rate-limit/upload-validation modules and the reliability backup/restore package are at 100% coverage.
 
 ```bash
 # Full suite
@@ -334,7 +342,9 @@ is documented in [docs/EVALUATION.md](docs/EVALUATION.md); repeat it with
 - Hybrid retrieval (10.1) and cross-encoder reranking (10.2) are opt-in and use different score scales than dense cosine; recalibrate retrieval/grounding thresholds before enabling either. Reranking also downloads the cross-encoder model on first use. The Stage B A/B report is in [docs/EVALUATION.md](docs/EVALUATION.md).
 - Multi-query rewriting (10.3) is opt-in and does nothing until `query_rewrites` contains phrase alternatives. Fusion keeps the base retriever's max score, so thresholds stay meaningful. The committed Stage B comparison shows an MRR gain; real-corpus numbers require the benchmark CLI in [docs/EVALUATION.md](docs/EVALUATION.md).
 - Parent-child chunking (10.4) is opt-in via `chunker: parent_child`; automatic parent expansion is wired only for that strategy. Parent text is duplicated in each child's metadata, parents are sentence-aligned and non-overlapping, and a single sentence longer than the parent/child limit is kept intact. Parent expansion improves answer context but not ranking MRR, so it stays disabled by default. See [docs/EVALUATION.md](docs/EVALUATION.md).
-- The container stack (11.1) runs one API worker because the ingestion job registry is process-local; Chroma/upload/model-cache volumes are persistent, but a backup/restore drill and CI image publishing are still planned (11.4/11.6). Ports bind to localhost because there is no TLS or CORS policy yet.
+- The container stack (11.1) runs one API worker because the ingestion job registry is process-local; Chroma/upload/model-cache volumes are persistent, but CI image publishing is still planned (11.6). Ports bind to localhost because there is no TLS or CORS policy yet.
+- Backups (11.4) are manual and offline-consistent: stop the API (or at least ingestion) before archiving so ChromaDB files are stable. The CLI verifies every SHA-256 checksum before restoring and refuses existing targets unless `--force` is given; scheduled backups, encryption, retention and offsite replication are not included. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#backup-and-restore-114).
+- Embedding retries are bounded and configurable (`EMBEDDING_MAX_RETRIES`, `EMBEDDING_RETRY_BACKOFF`, `EMBEDDING_MAX_RETRY_BACKOFF`); retry state is in-process, so a process crash during backoff is not resumed. Ollama generation keeps its own retry policy (11.4).
 - Configuration is validated at startup (11.2), and `.env`/`.env.*` files are excluded from Git and the image build context. `API_KEY` is active (required in production); `SECRET_KEY` remains reserved. Rotation guidance is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#secrets-and-rotation).
 - Authentication is a static API key, not user accounts or JWT sessions, and the fixed-window rate limiter is per process and keyed by peer IP. A reverse proxy must normalize client headers; multi-worker or horizontally scaled deployments need a shared limiter. Neither auth nor upload checks replace TLS, CORS or antivirus scanning.
 - API streaming responses are not exposed yet (`answer_stream()` exists in the service).

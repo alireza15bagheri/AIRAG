@@ -12,6 +12,7 @@ the model is not cached locally).
 
 from __future__ import annotations
 
+import math
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
@@ -33,6 +34,7 @@ class EmbeddingService:
         cache_size: int = 1024,
         max_retries: int = 3,
         retry_backoff: float = 0.5,
+        max_retry_backoff: float = 8.0,
         encoder: Encoder | None = None,
         sleep: SleepFunc | None = None,
     ) -> None:
@@ -44,6 +46,7 @@ class EmbeddingService:
             cache_size: Maximum cached vectors; 0 disables caching.
             max_retries: Retries after the first failed encoder call.
             retry_backoff: Base delay in seconds, doubled after each retry.
+            max_retry_backoff: Cap for a single backoff sleep, in seconds.
             encoder: Optional callable replacing the default model encoder.
             sleep: Optional sleep function, injected by tests.
         """
@@ -53,14 +56,21 @@ class EmbeddingService:
             raise EmbeddingError("cache_size must be non-negative")
         if max_retries < 0:
             raise EmbeddingError("max_retries must be non-negative")
-        if retry_backoff < 0:
-            raise EmbeddingError("retry_backoff must be non-negative")
+        if not math.isfinite(retry_backoff) or retry_backoff < 0:
+            raise EmbeddingError(
+                "retry_backoff must be a finite non-negative number"
+            )
+        if not math.isfinite(max_retry_backoff) or max_retry_backoff < 0:
+            raise EmbeddingError(
+                "max_retry_backoff must be a finite non-negative number"
+            )
 
         self.model_name = model_name
         self.batch_size = batch_size
         self.cache_size = cache_size
         self.max_retries = max_retries
         self.retry_backoff = retry_backoff
+        self.max_retry_backoff = max_retry_backoff
         self._encoder = encoder
         self._sleep = sleep if sleep is not None else time.sleep
         self._model: Any = None
@@ -158,7 +168,13 @@ class EmbeddingService:
             except Exception as e:
                 last_error = e
                 if attempt < self.max_retries:
-                    self._sleep(self.retry_backoff * (2**attempt))
+                    # Bound the exponent so a very large configured retry
+                    # count cannot overflow float arithmetic before the cap.
+                    delay = min(
+                        self.retry_backoff * (2 ** min(attempt, 60)),
+                        self.max_retry_backoff,
+                    )
+                    self._sleep(delay)
         raise EmbeddingError(
             f"Embedding failed after {self.max_retries + 1} attempts: {last_error}"
         ) from last_error

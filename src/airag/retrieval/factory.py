@@ -114,6 +114,11 @@ def create_retriever(
             model_name=getattr(config, "embedding_model", "all-MiniLM-L6-v2"),
             batch_size=getattr(config, "embedding_batch_size", 32),
             cache_size=getattr(config, "cache_size", 1024),
+            max_retries=getattr(config, "embedding_max_retries", 3),
+            retry_backoff=getattr(config, "embedding_retry_backoff", 0.5),
+            max_retry_backoff=getattr(
+                config, "embedding_max_retry_backoff", 8.0
+            ),
         )
 
     dense = ChromaRetriever(

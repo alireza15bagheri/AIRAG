@@ -33,6 +33,7 @@ from src.airag.ingestion.vector_store import VectorStoreWriter
         "LLMTimeoutError",
         "LLMResponseError",
         "UnsupportedModeError",
+        "BackupError",
     ],
 )
 def test_all_domain_errors_share_base(name: str) -> None:
@@ -76,6 +77,7 @@ def test_all_exports() -> None:
         "ValidationError",
         "VectorStoreError",
         "PipelineError",
+        "BackupError",
     ):
         assert name in exc.__all__
 

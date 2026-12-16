@@ -9,6 +9,9 @@ parent_candidate_multiplier: 2  # child candidates per final expanded result
 
 embedding_model: all-MiniLM-L6-v2
 embedding_batch_size: 32
+embedding_max_retries: 3    # retries after the first failed encoder call
+embedding_retry_backoff: 0.5  # seconds, doubled after each retry
+embedding_max_retry_backoff: 8.0  # cap for a single backoff sleep
 cache_size: 1024            # 0 disables the embedding cache
 
 collection_name: airag_chunks

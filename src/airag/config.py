@@ -118,6 +118,10 @@ class Settings(BaseSettings):
     embedding_model: str = "all-MiniLM-L6-v2"
     embedding_device: str = "cpu"
     embedding_batch_size: PositiveInt = 32
+    # Retries for embedding calls (step 11.4); bounded exponential backoff.
+    embedding_max_retries: NonNegativeInt = 3
+    embedding_retry_backoff: NonNegativeFloat = 0.5
+    embedding_max_retry_backoff: NonNegativeFloat = 8.0
 
     # Vector DB
     chroma_persist_dir: str = "./chroma_db"

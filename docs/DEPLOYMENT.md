@@ -1,9 +1,10 @@
 # Deployment Guide
 
-> Container baseline for AIRAG (Stage G / steps 11.1-11.3). The compose stack
+> Container baseline for AIRAG (Stage G / steps 11.1-11.4). The compose stack
 > is a local, production-like deployment with API-key authentication, a
-> per-process rate limit and upload content validation. It is **not** hardened
-> for public exposure yet because there is no TLS or CORS policy.
+> per-process rate limit, upload content validation and a manual
+> backup/restore procedure. It is **not** hardened for public exposure yet
+> because there is no TLS or CORS policy.
 
 ---
 
@@ -117,6 +118,9 @@ field-specific error instead of failing on the first request:
   range-checked;
 - `ollama_base_url` must be an `http://` or `https://` URL;
 - rate-limit requests and window values must be positive;
+- embedding retries must be a non-negative integer and both backoff delays
+  must be finite and non-negative (`EMBEDDING_MAX_RETRIES`,
+  `EMBEDDING_RETRY_BACKOFF`, `EMBEDDING_MAX_RETRY_BACKOFF`);
 - `APP_ENV=production` requires `DEBUG=false` and a non-empty `API_KEY` of at
   least 16 characters; keys cannot contain whitespace or control characters.
 
@@ -178,7 +182,7 @@ Volumes are populated from the image with `airag` ownership on first use. If
 you replace them with bind mounts, `chown` the host directory to UID/GID 10001
 first.
 
-### Security posture
+### Security posture (11.3)
 
 - Both published ports bind to `127.0.0.1`, not all interfaces.
 - The API drops all Linux capabilities and runs as UID 10001; both services
@@ -200,6 +204,70 @@ first.
 
 ---
 
+## Backup and restore (11.4)
+
+`src/airag/reliability` creates a portable zip bundle with a versioned
+`manifest.json`. Every archived file records its size and SHA-256, so a restore
+can reject truncated, corrupted or structurally unsafe archives before touching
+live data. The bundle can contain the ChromaDB directory, an ingestion
+checkpoint file and the JSONL dead letter queue.
+
+Create the backup while the API is stopped (or at least not ingesting or
+answering queries) so ChromaDB's files are consistent. Local workflow:
+
+```bash
+# Back up ChromaDB and the DLQ; add --checkpoint when using CLI checkpoints
+PYTHONPATH=src python -m src.airag.reliability backup \
+  -o backups/airag-backup.zip \
+  --chroma-dir my_chroma_db --dlq .airag-dlq.jsonl
+
+# Verify the manifest, sizes and every checksum without extracting
+PYTHONPATH=src python -m src.airag.reliability inspect backups/airag-backup.zip
+
+# Restore into the live paths; --force replaces existing targets
+PYTHONPATH=src python -m src.airag.reliability restore backups/airag-backup.zip \
+  --chroma-dir my_chroma_db --dlq .airag-dlq.jsonl --force
+```
+
+Compose workflow with named volumes:
+
+```bash
+mkdir -p backups
+docker compose stop airag
+docker compose run --rm --no-deps -v "$PWD/backups:/backups" airag \
+  python -m src.airag.reliability backup -o /backups/airag-backup.zip \
+  --chroma-dir /data/chroma --dlq /data/dlq/dlq.jsonl
+docker compose start airag
+
+# Restore (stop the API first, then restart after a successful restore)
+docker compose stop airag
+docker compose run --rm --no-deps -v "$PWD/backups:/backups" airag \
+  python -m src.airag.reliability restore /backups/airag-backup.zip \
+  --chroma-dir /data/chroma --dlq /data/dlq/dlq.jsonl --force
+docker compose start airag
+```
+
+Rules and notes:
+
+- Restore requires a target for **every** source in the bundle; partial target
+  maps are rejected so a typo cannot silently skip the checkpoint or DLQ.
+- All files are staged and re-hashed before any target is replaced. Directory
+  targets are swapped through a sibling rename with rollback if the install
+  fails; file targets use `os.replace`. Existing targets require `--force`.
+- `inspect`/`restore` exit 1 on manifest, checksum or unsafe-path errors. The
+  CLI rejects duplicate, directory and symlink archive members and source
+  destinations inside a backed-up directory.
+- Backups are not encrypted. Protect the archive and use filesystem or object
+  storage encryption for offsite copies.
+- Run a restore drill by restoring to a scratch path (omit `--force`) and
+  starting a disposable API instance with `CHROMA_PERSIST_DIR` and `DLQ_PATH`
+  pointing at the restored copies. The automated equivalent runs in
+  `tests/integration/test_restore_drill.py` on every full test suite.
+- There is no scheduler, retention policy or offsite replication; schedule
+  backups and test a restore on a regular cadence before relying on them.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Cause / fix |
@@ -218,8 +286,10 @@ first.
 
 - The ingestion job registry is process-local, so the API intentionally runs
   with a single worker. Multi-worker support needs an external job store.
-- No backup/restore procedure or restore drill is committed yet; Phase 11.4
-  adds the ChromaDB backup workflow.
+- Backups (11.4) are manual: there is no scheduler, retention policy,
+  encryption or offsite replication. Stop the API (or at least ingestion and
+  queries) before archiving ChromaDB, and run a restore drill periodically. The
+  restore CLI replaces existing targets only with `--force`.
 - Authentication is a single static API key (no user accounts, JWT sessions or
   key overlap during rotation), and the rate limiter is process-local and keyed
   by peer IP. Multi-worker or public deployments need a shared limiter and a

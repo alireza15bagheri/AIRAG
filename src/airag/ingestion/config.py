@@ -39,6 +39,9 @@ class IngestionConfig:
             when expanding parent-child retrieval (10.4).
         embedding_model: SentenceTransformer model name.
         embedding_batch_size: Texts per embedding encoder call.
+        embedding_max_retries: Retries after the first failed encoder call.
+        embedding_retry_backoff: Base delay in seconds, doubled after each retry.
+        embedding_max_retry_backoff: Cap for a single backoff sleep, in seconds.
         cache_size: Embedding LRU cache size; 0 disables caching.
         collection_name: ChromaDB collection name.
         persist_directory: Optional directory for persistent ChromaDB storage.
@@ -75,6 +78,9 @@ class IngestionConfig:
     parent_candidate_multiplier: int = 2
     embedding_model: str = "all-MiniLM-L6-v2"
     embedding_batch_size: int = 32
+    embedding_max_retries: int = 3
+    embedding_retry_backoff: float = 0.5
+    embedding_max_retry_backoff: float = 8.0
     cache_size: int = 1024
     collection_name: str = "airag_chunks"
     persist_directory: str | None = None
@@ -140,6 +146,27 @@ class IngestionConfig:
             )
         if self.embedding_batch_size <= 0:
             raise ValidationError("embedding_batch_size must be greater than zero")
+        if (
+            isinstance(self.embedding_max_retries, bool)
+            or not isinstance(self.embedding_max_retries, int)
+            or self.embedding_max_retries < 0
+        ):
+            raise ValidationError(
+                "embedding_max_retries must be a non-negative integer"
+            )
+        for name, value in (
+            ("embedding_retry_backoff", self.embedding_retry_backoff),
+            ("embedding_max_retry_backoff", self.embedding_max_retry_backoff),
+        ):
+            if (
+                not isinstance(value, (int, float))
+                or isinstance(value, bool)
+                or not math.isfinite(value)
+                or value < 0
+            ):
+                raise ValidationError(
+                    f"{name} must be a finite non-negative number"
+                )
         if self.cache_size < 0:
             raise ValidationError("cache_size must be non-negative")
         if self.dlq_path is not None and not isinstance(self.dlq_path, str):
@@ -306,6 +333,15 @@ class IngestionConfig:
             embedding_batch_size=int(
                 getattr(settings, "embedding_batch_size", 32)
             ),
+            embedding_max_retries=int(
+                getattr(settings, "embedding_max_retries", 3)
+            ),
+            embedding_retry_backoff=float(
+                getattr(settings, "embedding_retry_backoff", 0.5)
+            ),
+            embedding_max_retry_backoff=float(
+                getattr(settings, "embedding_max_retry_backoff", 8.0)
+            ),
             collection_name=str(
                 getattr(settings, "chroma_collection_name", "airag_chunks")
             ),
@@ -436,6 +472,9 @@ def create_components(
         model_name=config.embedding_model,
         batch_size=config.embedding_batch_size,
         cache_size=config.cache_size,
+        max_retries=config.embedding_max_retries,
+        retry_backoff=config.embedding_retry_backoff,
+        max_retry_backoff=config.embedding_max_retry_backoff,
     )
     if config.chunker == "fixed":
         chunker: Any = FixedSizeChunker(chunk_config)
