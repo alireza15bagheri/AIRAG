@@ -1,10 +1,10 @@
 # Deployment Guide
 
-> Container baseline for AIRAG (Stage G / steps 11.1-11.5). The compose stack
+> Container baseline for AIRAG (Stage G / steps 11.1-11.6). The compose stack
 > is a local, production-like deployment with API-key authentication, a
-> per-process rate limit, upload content validation, operational metrics and a
-> manual backup/restore procedure. It is **not** hardened for public exposure
-> yet because there is no TLS or CORS policy.
+> per-process rate limit, upload content validation, operational metrics, a
+> manual backup/restore procedure and tag-driven CI releases. It is **not**
+> hardened for public exposure yet because there is no TLS or CORS policy.
 
 ---
 
@@ -16,6 +16,10 @@
 | `docker-compose.yml` | API + Ollama + persistent Chroma/uploads/model-cache volumes |
 | `.dockerignore` | Keeps secrets, local data, caches and frontend build output out of the image |
 | `requirements-dev.txt` | Pinned pytest tooling used by the `test` stage |
+| `.github/workflows/ci.yml` | Push/PR CI: ruff, mypy, full pytest + 85% coverage gate, frontend test/build/lint |
+| `.github/workflows/release.yml` | Tag-driven release: metadata validation, wheel/sdist, GHCR image and GitHub Release |
+| `CHANGELOG.md` | Versioned release notes validated by the release workflow |
+| `src/airag/release.py` | Stdlib-only tag/version/changelog validation CLI used by the release workflow |
 
 ### Image stages
 
@@ -235,6 +239,60 @@ first.
 
 ---
 
+## CI/CD and releases (11.6)
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on pushes to `master`, pull requests and
+manual dispatch with `contents: read` permissions and concurrency cancellation:
+
+- **Backend (Python 3.12):** installs the CPU-only PyTorch wheel and pinned
+  `requirements-dev.txt`, then runs `ruff check src/airag tests`,
+  `mypy airag` from `src/`, and the full model-free suite with
+  `--cov=src.airag --cov-fail-under=85`. The coverage XML is uploaded as an
+  artifact even when the job fails.
+- **Frontend (Node 22):** runs `npm ci`, `npm test`, `npm run build` and
+  `npm run lint` in `frontend/`.
+
+Python 3.12 matches the container image; the application still targets Python
+3.10+ syntax via ruff/mypy configuration.
+
+### Tagged releases
+
+`.github/workflows/release.yml` triggers on `v*.*.*` tags (or a manual
+dispatch of an existing tag):
+
+1. `src/airag/release.py` checks that the tag is exactly `v` + the
+   `[project].version` in `pyproject.toml` and extracts the non-empty
+   `## [version]` section from `CHANGELOG.md` into `release-notes.md`.
+2. `python -m build` produces the wheel and source distribution.
+3. The runtime image is built and pushed to
+   `ghcr.io/<github-owner>/airag` with semver (`X.Y.Z`, `X.Y`), SHA and
+   `latest` tags where applicable. Only `linux/amd64` is published.
+4. `gh release create` (or `gh release edit` plus `gh release upload` on a
+   rerun) creates the GitHub Release with the changelog notes and `dist/*`
+   assets.
+
+The workflow uses the repository-scoped `GITHUB_TOKEN` only; no additional
+secrets are required. To cut a release:
+
+```bash
+# 1. Update version in pyproject.toml and CHANGELOG.md, validate locally
+PYTHONPATH=src python src/airag/release.py --tag v0.1.0 \
+  --pyproject pyproject.toml --changelog CHANGELOG.md --notes-file release-notes.md
+# 2. Commit the release metadata and push an annotated tag
+git tag -a v0.1.0 -m "AIRAG v0.1.0"
+git push origin master --tags
+```
+
+`docker-compose.yml` remains the local deployment path; the published GHCR
+image can be used by replacing the `build:` block with `image: ghcr.io/<owner>/airag:<version>`
+or pulling it directly. The release workflow is validated by static workflow
+tests in this environment; the GitHub-hosted release itself runs only after a
+tag is pushed to GitHub.
+
+---
+
 ## Backup and restore (11.4)
 
 `src/airag/reliability` creates a portable zip bundle with a versioned
@@ -335,5 +393,8 @@ Rules and notes:
   yet. See [docs/PERFORMANCE.md](PERFORMANCE.md).
 - The frontend is still run separately with Vite (`cd frontend && npm run dev`);
   the container serves the API only.
-- The image is built for the host architecture; multi-arch manifests and CI
-  publishing are part of Phase 11.6.
+- The release workflow publishes a `linux/amd64` runtime image to GHCR only
+  for `vX.Y.Z` tags that match `pyproject.toml` and `CHANGELOG.md`; multi-arch
+  manifests and automated dependency updates are not implemented yet. CI/CD
+  workflow behavior is covered by static tests, not by a live GitHub Actions
+  run in the development environment.

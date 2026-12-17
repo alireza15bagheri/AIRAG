@@ -1,9 +1,11 @@
 # AIRAG - Learning-Driven RAG Application
 
+[![CI](https://github.com/alireza15bagheri/AIRAG/actions/workflows/ci.yml/badge.svg)](https://github.com/alireza15bagheri/AIRAG/actions/workflows/ci.yml)
+
 > **A Retrieval-Augmented Generation application built as a structured learning journey.**
 > A portfolio-quality RAG system and a comprehensive educational resource for understanding modern RAG pipelines.
 
-**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG, 10.1-10.5) ✅ **Complete** · Stage G / Phase 11 (Production readiness) 🔄 **In progress** - 11.1 multi-stage Dockerfile + Compose ✅ · 11.2 secrets/config + startup validation ✅ · 11.3 upload validation + API-key auth + rate limiting ✅ · 11.4 bounded retries + DLQ replay + backup/restore drill ✅ · 11.5 performance + metrics endpoint ✅ · **Next:** Phase 11.6 CI/CD.
+**Status:** Stage D / Phase 8 (FastAPI RAG API) ✅ **Complete** · Stage E / Phase 9 (Frontend) ✅ **Complete** · Stage F / Phase 10 (Advanced RAG, 10.1-10.5) ✅ **Complete** · Stage G / Phase 11 (Production readiness) 🔄 **In progress** - 11.1 multi-stage Dockerfile + Compose ✅ · 11.2 secrets/config + startup validation ✅ · 11.3 upload validation + API-key auth + rate limiting ✅ · 11.4 bounded retries + DLQ replay + backup/restore drill ✅ · 11.5 performance + metrics endpoint ✅ · 11.6 CI/CD + tagged releases ✅ · **Next:** Phase 11.7 documentation + runbooks.
 
 ---
 
@@ -20,6 +22,7 @@
 - [Roadmap](#roadmap)
 - [Documentation](#documentation)
 - [Testing](#testing)
+- [CI/CD](#cicd)
 - [Known Limitations](#known-limitations)
 - [Contributing](#contributing)
 - [License](#license)
@@ -53,7 +56,8 @@ Key principle - **grounding**: the LLM never uses parametric knowledge. Answers 
 | React frontend | ✅ | Vite + React + TypeScript, typed client, upload progress, job polling, grounded chat with clickable citations and source previews, persisted conversation history and accessible error/empty states (9.1-9.5) |
 | Accessibility | ✅ | Skip link, labelled controls, live regions, busy states, upload validation, focus-managed source previews and responsive table layout (9.5) |
 | Advanced RAG | ✅ | Hybrid retrieval (10.1), cross-encoder reranking (10.2), multi-query rewriting (10.3), parent-child chunking (10.4) and the Stage B A/B evaluation report (10.5) |
-| Production readiness | 🔄 | Multi-stage Docker image, Compose stack (API + Ollama + persistent volumes), non-root runtime and healthchecks (11.1); startup-validated config/secrets (11.2); upload validation, API-key auth and rate limiting (11.3); configurable embedding retries with capped backoff, authenticated DLQ replay and a checksummed Chroma/checkpoint/DLQ backup-restore CLI with a restore drill (11.4); verified embedding batch/cache settings, async query offload, authenticated `/metrics` exposed files/chunks/latency histograms, and measured/documented performance targets in `docs/PERFORMANCE.md` (11.5); CI/CD next (11.6) |
+| Production readiness | 🔄 | Multi-stage Docker image, Compose stack (API + Ollama + persistent volumes), non-root runtime and healthchecks (11.1); startup-validated config/secrets (11.2); upload validation, API-key auth and rate limiting (11.3); configurable embedding retries with capped backoff, authenticated DLQ replay and a checksummed Chroma/checkpoint/DLQ backup-restore CLI with a restore drill (11.4); verified embedding batch/cache settings, async query offload, authenticated `/metrics` exposed files/chunks/latency histograms, and measured/documented performance targets in `docs/PERFORMANCE.md` (11.5); GitHub Actions CI gates, tag-driven GitHub releases with wheel/sdist artifacts and GHCR image publishing (11.6); final docs/runbooks next (11.7) |
+| CI/CD | ✅ | `.github/workflows/ci.yml` runs ruff, mypy and the model-free Python suite with an 85% coverage gate plus frontend tests/build/lint; `.github/workflows/release.yml` validates `vX.Y.Z` tags against `pyproject.toml` and `CHANGELOG.md`, builds distributions, publishes the runtime image to GHCR and creates a GitHub Release (11.6) |
 
 ---
 
@@ -66,6 +70,7 @@ Key principle - **grounding**: the LLM never uses parametric knowledge. Answers 
 | RAG | Sentence Transformers (`all-MiniLM-L6-v2`), ChromaDB, BM25 (`rank-bm25`), Ollama |
 | Config | pydantic-settings, python-dotenv |
 | Deployment | Docker multi-stage build, Docker Compose, non-root runtime |
+| CI/CD | GitHub Actions, GHCR, `python -m build` |
 | Tooling | pytest, ruff, mypy |
 
 ---
@@ -247,6 +252,7 @@ PYTHONPATH=src python -m src.airag.reliability inspect backups/airag-backup.zip
 
 ```
 airag/
+├── .github/workflows/      # ci.yml (CI gates) + release.yml (tagged releases, GHCR) (11.6)
 ├── config/                 # ingestion.yaml sample (pipeline + retrieval)
 ├── demo/                   # Phase 1 learning scripts
 ├── docs/                   # architecture, roadmap, decisions, deployment, performance, RAG concepts
@@ -256,10 +262,12 @@ airag/
 │   ├── generation/         # Ollama client, prompts, context, grounding (Stage C)
 │   ├── ingestion/          # loaders, fixed/sentence/semantic/parent-child chunking, embeddings, pipeline, CLI
 │   ├── performance.py      # Query-latency/ingestion-throughput measurement helpers + targets (11.5)
+│   ├── release.py          # Stdlib release tag/CHANGELOG validation CLI (11.6)
 │   ├── reliability/        # Checksummed backup/restore bundle + CLI (11.4)
 │   ├── retrieval/          # Dense + BM25/hybrid + multi-query + reranking + parent expansion, evaluation + A/B benchmark (Stages B/F)
 │   └── config.py           # Pydantic settings
 ├── tests/                  # unit/ + integration/
+├── CHANGELOG.md            # Keep-a-Changelog release history (11.6)
 ├── Dockerfile              # builder -> test -> runtime (non-root, healthcheck)
 ├── docker-compose.yml      # API + Ollama + persistent Chroma/uploads/cache volumes
 ├── .dockerignore
@@ -286,9 +294,9 @@ airag/
 | 8 | FastAPI RAG API (8.1-8.6) | ✅ Complete |
 | 9 | React frontend (9.1-9.5) | ✅ Complete |
 | 10 | Advanced RAG (10.1-10.5) | ✅ Complete |
-| 11 | Production readiness (11.1-11.7) | 🔄 In progress (11.1-11.5 complete) |
+| 11 | Production readiness (11.1-11.7) | 🔄 In progress (11.1-11.6 complete) |
 
-**Next step:** 11.6 - CI/CD: add `.github/workflows/ci.yml` running pytest + ruff + mypy + coverage gate, plus tagged releases and CHANGELOG.
+**Next step:** 11.7 - Documentation: `docs/INGESTION.md`, `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/RUNBOOK.md`, `docs/DEVELOPMENT_LOG.md`, updated ADRs and `LICENSE`.
 
 The full step-by-step plan, stage execution status and design decisions live in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -301,6 +309,7 @@ The full step-by-step plan, stage execution status and design decisions live in 
 | [ROADMAP.md](docs/ROADMAP.md) | Detailed phase roadmap, stage status, decision log |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker image stages, Compose stack, configuration, secrets/rotation, volumes and troubleshooting |
 | [PERFORMANCE.md](docs/PERFORMANCE.md) | Performance budgets, embedding batch/cache verification, async API paths, `/metrics` and local baseline (11.5) |
+| [CHANGELOG.md](CHANGELOG.md) | Versioned release history consumed by the tag-driven release workflow (11.6) |
 | [EVALUATION.md](docs/EVALUATION.md) | Stage B baseline vs. advanced-strategy A/B report |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, data flows, component diagrams |
 | [LEARNING_ROADMAP.md](docs/LEARNING_ROADMAP.md) | Step-by-step learning path with exercises |
@@ -317,7 +326,7 @@ The full step-by-step plan, stage execution status and design decisions live in 
 | Integration | Service interactions, API endpoints (TestClient + `httpx.ASGITransport`) | `pytest`, `httpx` |
 | E2E | Full pipeline (planned) | `pytest`, fixtures |
 
-Current snapshot: **2130 passing, 3 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker/rewriter/parent-child/benchmark tests inject fakes and never load models; security tests use fake clocks and upload fixtures; deployment tests parse the Dockerfile, Compose stack and `.dockerignore` without a Docker daemon; config tests load `.env.example` and validate startup failures without touching secrets; backup tests use temporary directories and corrupted archives without opening ChromaDB; performance tests inject scripted clocks/fakes and embedding concurrency tests use barriers; the two live-symlink cases skip when the OS does not grant symlink creation) and **105 passing** in `frontend/` (vitest: typed client, upload progress and API-key headers, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, parent expansion, evaluation, strategy benchmark, config wiring), the parent-child chunker, the API auth/rate-limit/upload-validation and metrics modules, `performance.py` and the reliability backup/restore package are at 100% coverage.
+Current snapshot: **2193 passing, 3 skipped** on the Python side (unit + API integration, model-free - no Ollama, no model download; reranker/rewriter/parent-child/benchmark tests inject fakes and never load models; security tests use fake clocks and upload fixtures; deployment tests parse the Dockerfile, Compose stack and `.dockerignore` without a Docker daemon; CI tests parse the GitHub Actions workflows, CHANGELOG and docs without a GitHub runner; config tests load `.env.example` and validate startup failures without touching secrets; backup tests use temporary directories and corrupted archives without opening ChromaDB; performance tests inject scripted clocks/fakes and embedding concurrency tests use barriers; the two live-symlink cases skip when the OS does not grant symlink creation) and **105 passing** in `frontend/` (vitest: typed client, upload progress and API-key headers, ingestion/chat hooks, conversation-history storage and panel, accessible dashboard/chat components and app shell). Retrieval modules (BM25, hybrid fusion, metadata filters, cross-encoder reranking, multi-query rewriting/cache, parent expansion, evaluation, strategy benchmark, config wiring), the parent-child chunker, the API auth/rate-limit/upload-validation and metrics modules, `performance.py`, `release.py` and the reliability backup/restore package are at 100% coverage.
 
 ```bash
 # Full suite
@@ -329,13 +338,53 @@ PYTHONPATH=src python -m pytest tests/unit -q --cov=src.airag.ingestion --cov-re
 # API coverage
 PYTHONPATH=src python -m pytest tests/integration -q --cov=src.airag.api --cov-report=term-missing
 
-# Lint
+# Lint and type-check (the same gates CI runs)
 python -m ruff check src/airag tests
+cd src && python -m mypy airag
+
+# Full suite with the CI coverage gate
+PYTHONPATH=src python -m pytest -q --cov=src.airag --cov-report=term-missing --cov-fail-under=85
+
+# Frontend checks
+cd frontend && npm ci && npm test && npm run build && npm run lint
 ```
 
 The Stage B A/B report (baseline vs. hybrid, reranking, multi-query and parent-child)
 is documented in [docs/EVALUATION.md](docs/EVALUATION.md); repeat it with
 `PYTHONPATH=src python -m src.airag.retrieval.benchmark --help`.
+
+---
+
+## CI/CD
+
+- **Continuous integration (`.github/workflows/ci.yml`)** runs on pushes to
+  `master`, pull requests and manual dispatch with read-only permissions and
+  concurrency cancellation. It has two jobs on Ubuntu:
+  - **Backend (Python 3.12):** installs pinned dependencies with the CPU-only
+    PyTorch index and runs `ruff check src/airag tests`, `mypy airag` from
+    `src/`, and the full model-free suite with
+    `pytest --cov=src.airag --cov-report=term-missing --cov-report=xml --cov-fail-under=85`.
+    The coverage XML is uploaded as an artifact even when the job fails.
+  - **Frontend (Node 22):** runs `npm ci`, `npm test`, `npm run build` and
+    `npm run lint` in `frontend/`.
+- **Tagged releases (`.github/workflows/release.yml`)** trigger on `v*.*.*`
+  tags or a manual dispatch of an existing tag. Release metadata is validated
+  by the stdlib-only `src/airag/release.py` CLI: the tag must equal
+  `v` + `pyproject.toml` `[project].version`, and `CHANGELOG.md` must contain a
+  non-empty `## [version]` section, which becomes the GitHub Release notes.
+  The workflow builds the wheel and source distribution with `python -m build`,
+  publishes the runtime image to `ghcr.io/<owner>/airag` (semver + SHA tags),
+  and creates or updates the GitHub Release with the distributions attached.
+- **Local release check:** validate a tag before pushing it:
+  ```bash
+  PYTHONPATH=src python src/airag/release.py --tag v0.1.0 \
+    --pyproject pyproject.toml --changelog CHANGELOG.md \
+    --notes-file release-notes.md
+  ```
+
+The workflows are covered by static, model-free tests in
+`tests/unit/test_ci_config.py`; the release metadata helper is tested directly
+in `tests/unit/test_release.py`.
 
 ---
 
@@ -348,7 +397,8 @@ is documented in [docs/EVALUATION.md](docs/EVALUATION.md); repeat it with
 - Hybrid retrieval (10.1) and cross-encoder reranking (10.2) are opt-in and use different score scales than dense cosine; recalibrate retrieval/grounding thresholds before enabling either. Reranking also downloads the cross-encoder model on first use. The Stage B A/B report is in [docs/EVALUATION.md](docs/EVALUATION.md).
 - Multi-query rewriting (10.3) is opt-in and does nothing until `query_rewrites` contains phrase alternatives. Fusion keeps the base retriever's max score, so thresholds stay meaningful. The committed Stage B comparison shows an MRR gain; real-corpus numbers require the benchmark CLI in [docs/EVALUATION.md](docs/EVALUATION.md).
 - Parent-child chunking (10.4) is opt-in via `chunker: parent_child`; automatic parent expansion is wired only for that strategy. Parent text is duplicated in each child's metadata, parents are sentence-aligned and non-overlapping, and a single sentence longer than the parent/child limit is kept intact. Parent expansion improves answer context but not ranking MRR, so it stays disabled by default. See [docs/EVALUATION.md](docs/EVALUATION.md).
-- The container stack (11.1) runs one API worker because the ingestion job registry is process-local; Chroma/upload/model-cache volumes are persistent, but CI image publishing is still planned (11.6). Ports bind to localhost because there is no TLS or CORS policy yet.
+- The container stack (11.1) runs one API worker because the ingestion job registry is process-local; Chroma/upload/model-cache volumes are persistent. Tagged releases (11.6) publish a single-architecture (`linux/amd64`) runtime image to GHCR; multi-arch manifests are not implemented. Ports bind to localhost because there is no TLS or CORS policy yet.
+- CI/CD workflows (11.6) are validated statically and by running the same commands locally; the GitHub-hosted jobs, tag release and GHCR push require a push/tag run on GitHub. The release workflow expects a `vX.Y.Z` tag matching `pyproject.toml` and a `CHANGELOG.md` section, and uses `GITHUB_TOKEN` only (no repository secrets).
 - Backups (11.4) are manual and offline-consistent: stop the API (or at least ingestion) before archiving so ChromaDB files are stable. The CLI verifies every SHA-256 checksum before restoring and refuses existing targets unless `--force` is given; scheduled backups, encryption, retention and offsite replication are not included. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#backup-and-restore-114).
 - Embedding retries are bounded and configurable (`EMBEDDING_MAX_RETRIES`, `EMBEDDING_RETRY_BACKOFF`, `EMBEDDING_MAX_RETRY_BACKOFF`); retry state is in-process, so a process crash during backoff is not resumed. Ollama generation keeps its own retry policy (11.4).
 - Embedding batch/cache defaults are `EMBEDDING_BATCH_SIZE=32` and `EMBEDDING_CACHE_SIZE=1024` (`0` disables caching); both are shared by ingestion and retrieval, validated at startup, and the LRU cache is thread-safe and process-local. `POST /query` offloads blocking retrieval/context preparation with `asyncio.to_thread` while preserving the zero-LLM-call refusal gate (11.5).

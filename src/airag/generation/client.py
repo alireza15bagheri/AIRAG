@@ -142,7 +142,7 @@ class OllamaClient:
     @property
     def model(self) -> str:
         """Configured model tag."""
-        return self.config.model
+        return str(self.config.model)
 
     async def generate(
         self,

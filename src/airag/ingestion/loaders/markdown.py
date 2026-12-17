@@ -53,7 +53,7 @@ def _load_yaml(block: str) -> Any:
     except AttributeError:
         yaml_factory = getattr(yaml, "YAML", None)
         if yaml_factory is None:
-            raise AttributeError("No safe YAML loader available")
+            raise AttributeError("No safe YAML loader available") from None
         return yaml_factory(typ="safe", pure=True).load(block)
 
 
