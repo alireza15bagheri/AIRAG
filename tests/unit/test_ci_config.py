@@ -359,7 +359,9 @@ class TestCiDocumentation:
 
         assert "actions/workflows/ci.yml/badge.svg" in text
         assert "11.6 CI/CD" in text or "11.6 CI/CD" in text.replace("**", "")
-        assert "Next:** Phase 11.7" in text
+        assert "11.7" in text
+        assert "Phase 11 (Production readiness, 11.1-11.7) ✅ **Complete**" in text
+        assert "**Next:** Phase 12" in text
         assert "CHANGELOG.md" in text
         assert ".github/workflows/ci.yml" in text
 

@@ -6,10 +6,17 @@ All notable changes to AIRAG are documented in this file. The format follows
 
 ## [Unreleased]
 
-### Planned
+### Added
 
 - Step 11.7 documentation and runbooks: `docs/INGESTION.md`, `docs/API.md`,
-  `docs/RUNBOOK.md`, `docs/DEVELOPMENT_LOG.md`, updated ADRs and `LICENSE`.
+  `docs/RUNBOOK.md`, `docs/DEVELOPMENT_LOG.md`, a refreshed
+  `docs/DEPLOYMENT.md`, accepted ADRs 004-013 with a deferred-decision table,
+  an MIT `LICENSE` and deterministic documentation-contract tests.
+
+### Changed
+
+- `README.md` and `docs/ROADMAP.md` now mark Phase 11 (11.1-11.7) complete and
+  point to Phase 12 post-readiness hardening as the next step.
 
 ## [0.1.0] - 2026-12-17
 

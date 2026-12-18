@@ -209,7 +209,7 @@ and pipeline to verify the production budgets.
   mapping (`EMBEDDING_CACHE_SIZE`/`batch_size`/retries/metrics), async query
   offload, `/metrics` shape/sharing/auth/rate-limit/OpenAPI contracts, and query
   latency instrumentation on success and failure.
-- Full Python suite: **2130 passed, 3 skipped**; frontend: **105 passed**.
+- Full Python suite: **2223 passed, 3 skipped** (including 30 docs-contract tests); frontend: **105 passed**.
 - Scoped coverage: `performance.py`, `embedding.py`, `metrics.py`,
   `generation/service.py`, and API modules touched in 11.5 are at 100%
   (including `api/routers/metrics.py`); scoped `ruff` and `mypy` pass on touched

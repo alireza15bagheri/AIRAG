@@ -1,6 +1,6 @@
 # Deployment Guide
 
-> Container baseline for AIRAG (Stage G / steps 11.1-11.6). The compose stack
+> Container baseline for AIRAG (Stage G / steps 11.1-11.7). The compose stack
 > is a local, production-like deployment with API-key authentication, a
 > per-process rate limit, upload content validation, operational metrics, a
 > manual backup/restore procedure and tag-driven CI releases. It is **not**
@@ -354,6 +354,26 @@ Rules and notes:
   `tests/integration/test_restore_drill.py` on every full test suite.
 - There is no scheduler, retention policy or offsite replication; schedule
   backups and test a restore on a regular cadence before relying on them.
+
+---
+
+## Documentation and runbooks (11.7)
+
+The deployment procedures in this guide are complemented by:
+
+| Document | Use it for |
+|----------|------------|
+| [RUNBOOK.md](RUNBOOK.md) | Daily checks, incident playbooks, DLQ replay, key rotation, backup/restore drills, rollback and disaster recovery |
+| [INGESTION.md](INGESTION.md) | Loader/chunker/embedding configuration, CLI reference, checkpoints and DLQ troubleshooting |
+| [API.md](API.md) | Endpoint contracts, auth/rate-limit behavior, error envelope and request/response examples |
+| [PERFORMANCE.md](PERFORMANCE.md) | Latency/throughput budgets and the `/metrics` snapshot format |
+| [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) | Chronological delivery record and validation baselines |
+| [DECISIONS.md](DECISIONS.md) | Accepted ADRs and deferred decisions |
+| [CHANGELOG.md](../CHANGELOG.md) | Release notes validated by the release workflow |
+
+The docs are verified by `tests/unit/test_docs_contracts.py` (routes, CLI
+options, configuration fields, ADR index, links and status), so update the
+relevant page and its contract when a procedure or interface changes.
 
 ---
 
